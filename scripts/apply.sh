@@ -67,15 +67,25 @@ cp -a "$root/template/." "$stage/"
 mkdir -p "$stage/.cursor/hooks"
 cp -p "$root"/global/hooks/*.sh "$stage/.cursor/hooks/"
 mkdir -p "$stage/scripts/verify.d" "$stage/.cursor/rules"
+cp -p "$root/global/bin/trash" "$stage/scripts/trash"
 for s in "${stacks[@]}"; do
   sd="$root/stacks/$s"
   [ ! -d "$sd/rules" ] || cp -p "$sd"/rules/* "$stage/.cursor/rules/"
   [ ! -d "$sd/verify.d" ] || cp -p "$sd"/verify.d/* "$stage/scripts/verify.d/"
   [ ! -f "$sd/environment.json" ] || cp -p "$sd/environment.json" "$stage/.cursor/environment.json"
   [ ! -f "$sd/dependabot.snippet.yml" ] || cat "$sd/dependabot.snippet.yml" >>"$stage/.github/dependabot.yml"
+  if [ -f "$sd/harness.set" ]; then # KEY=VALUE lines. They set policy keys in harness.env.
+    while IFS= read -r line; do
+      case "$line" in "" | "#"*) continue ;; esac
+      awk -v k="${line%%=*}" -v v="${line#*=}" 'BEGIN{FS=OFS="="} $1==k {print k "=" v; next} {print}' \
+        "$stage/.cursor/harness.env" >"$stage/.cursor/harness.env.tmp"
+      mv "$stage/.cursor/harness.env.tmp" "$stage/.cursor/harness.env"
+    done <"$sd/harness.set"
+  fi
 done
 if [ -n "$owner_github" ]; then
-  sed -i "s/@OWNER_GITHUB/@$owner_github/g" "$stage/.github/CODEOWNERS"
+  sed "s/@OWNER_GITHUB/@$owner_github/g" "$stage/.github/CODEOWNERS" >"$stage/.github/CODEOWNERS.tmp"
+  mv "$stage/.github/CODEOWNERS.tmp" "$stage/.github/CODEOWNERS"
 fi
 {
   echo "# Repo owner identity. Used by scripts/check-author.sh and the guard hook."

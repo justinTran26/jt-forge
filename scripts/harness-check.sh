@@ -41,14 +41,18 @@ present() {
 
 managed .cursor/hooks.json "$root/template/.cursor/hooks.json"
 managed .cursor/hooks/guard-shell.sh "$root/global/hooks/guard-shell.sh"
-managed .cursor/hooks/stop-verify.sh "$root/global/hooks/stop-verify.sh"
+for h in stop-verify guard-read pre-compact-wip session-start _lib; do
+  managed ".cursor/hooks/$h.sh" "$root/global/hooks/$h.sh"
+done
+managed scripts/trash "$root/global/bin/trash"
+managed .cursor/rules/10-coding-principles.mdc "$root/template/.cursor/rules/10-coding-principles.mdc"
 managed scripts/check-author.sh "$root/template/scripts/check-author.sh"
 managed scripts/verify "$root/template/scripts/verify"
 managed .cursor/rules/00-core.mdc "$root/template/.cursor/rules/00-core.mdc"
 managed .cursor/rules/security.mdc "$root/template/.cursor/rules/security.mdc"
 
 for f in AGENTS.md .cursorignore .gitleaks.toml .pre-commit-config.yaml SECURITY.md \
-  .cursor/permissions.json .cursor/sandbox.json .cursor/environment.json .cursor/owner.env \
+  .cursor/harness.env .cursor/permissions.json .cursor/sandbox.json .cursor/environment.json .cursor/owner.env \
   .github/workflows/ci.yml .github/dependabot.yml .github/CODEOWNERS .github/pull_request_template.md; do
   present "$f"
 done
@@ -66,19 +70,17 @@ fi
 
 # Content checks.
 if [ -f "$target/AGENTS.md" ]; then
-  grep -q 'Never commit to main' "$target/AGENTS.md" || warn "AGENTS.md has no 'Never commit to main' rule"
+  grep -qE 'Never commit (or push )?to main' "$target/AGENTS.md" || warn "AGENTS.md has no 'Never commit to main' rule"
   ! grep -q '<one line' "$target/AGENTS.md" || warn "AGENTS.md still has template placeholders"
 fi
 if [ -f "$target/.github/CODEOWNERS" ] && grep -q '@OWNER_GITHUB' "$target/.github/CODEOWNERS"; then
   warn "CODEOWNERS still has the @OWNER_GITHUB placeholder"
 fi
-for f in .cursor/hooks/guard-shell.sh .cursor/hooks/stop-verify.sh scripts/verify scripts/check-author.sh; do
+for f in .cursor/hooks/guard-shell.sh .cursor/hooks/guard-read.sh .cursor/hooks/stop-verify.sh .cursor/hooks/pre-compact-wip.sh .cursor/hooks/session-start.sh scripts/verify scripts/check-author.sh scripts/trash; do
   [ ! -f "$target/$f" ] || [ -x "$target/$f" ] || warn "$f is not executable"
 done
 if [ -f "$target/.cursor/owner.env" ]; then
-  OWNER_EMAIL=""
-  # shellcheck disable=SC1090,SC1091
-  . "$target/.cursor/owner.env"
+  OWNER_EMAIL=$(sed -n 's/^OWNER_EMAIL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$target/.cursor/owner.env" | head -n 1)
   cfg=$(git -C "$target" config user.email 2>/dev/null || true)
   [ -n "$OWNER_EMAIL" ] || warn "OWNER_EMAIL is empty in .cursor/owner.env"
   [ -z "$OWNER_EMAIL" ] || [ "$cfg" = "$OWNER_EMAIL" ] || warn "git user.email ('$cfg') is not the repo owner ('$OWNER_EMAIL')"

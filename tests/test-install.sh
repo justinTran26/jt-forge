@@ -53,6 +53,17 @@ check "empty hooks dir removed" "no" "$([ -d "$fh/.cursor/hooks" ] && echo yes |
 check "skills removed" "no" "$([ -d "$fh/.cursor/skills" ] && echo yes || echo no)"
 check "manifest removed" "no" "$([ -f "$fh/.cursor/.jt-forge/manifest" ] && echo yes || echo no)"
 
+# ----- Case A2: the new files install, and the hooks.json commands exist -----
+fh3=$(mktemp -d)
+HOME="$fh3" "$inst" >/dev/null 2>&1
+check "installed: hooks/_lib.sh" "yes" "$([ -f "$fh3/.cursor/hooks/_lib.sh" ] && echo yes || echo no)"
+for f in hooks/guard-read.sh hooks/pre-compact-wip.sh hooks/session-start.sh hooks/stop-verify.sh bin/trash; do
+  check "installed + executable: $f" "yes" "$([ -x "$fh3/.cursor/$f" ] && echo yes || echo no)"
+done
+check "global hooks.json: every command exists" "0" "$(jq -r '.hooks[][].command' "$fh3/.cursor/hooks.json" | while read -r c; do [ -x "$fh3/.cursor/$c" ] || echo miss; done | wc -l | tr -d ' ')"
+HOME="$fh3" "$inst" --uninstall >/dev/null 2>&1
+check "A2 uninstall leaves no installed files" "0" "$(find "$fh3/.cursor" -type f ! -path '*/.jt-forge/backup/*' | wc -l | tr -d ' ')"
+
 # ----- Case B: clean HOME -----
 fh2=$(mktemp -d)
 HOME="$fh2" "$inst" >/dev/null 2>&1
