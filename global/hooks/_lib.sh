@@ -36,3 +36,57 @@ is_protected_branch() { case "$(current_branch "$1")" in main | master) return 0
 
 # dirty <dir>: succeed when the work tree has changes (staged, unstaged, or new files).
 dirty() { [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]; }
+
+# tool_file: print the file path from a preToolUse/postToolUse input for the Write tool.
+# The docs show tool_input only for Shell. Other tools use "file_path" (seen in real payloads).
+# Also accept "path" and "target_file". tool_input can be an object or a JSON string.
+tool_file() {
+  # shellcheck disable=SC2016
+  jqr '(.tool_input | if type == "string" then (fromjson? // {}) else (. // {}) end) as $t
+       | ($t.file_path // $t.path // $t.target_file // .file_path // empty)'
+}
+
+# log_event <top> <hook> <text>: note a problem that a hook caught. The stop hook reads
+# these notes for the compound step. The file is in the git folder, so it is never committed.
+log_event() {
+  local gd f
+  gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 0
+  f="$gd/jt-forge-events"
+  printf '%s %s: %s\n' "$(date +%H:%M)" "$2" "$(printf '%s' "$3" | tr '\n' ' ' | cut -c1-200)" >>"$f" 2>/dev/null || return 0
+  if [ "$(wc -l <"$f" | tr -d ' ')" -gt 20 ]; then
+    tail -n 20 "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+  fi
+}
+events_file() { local gd; gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) && printf '%s/jt-forge-events' "$gd"; }
+
+# run_timeout <seconds> <outfile> <command...>: run a command with a time limit.
+# Return 124 on timeout. Works on macOS (no GNU timeout needed).
+run_timeout() {
+  local secs="$1" out="$2" pid i=0 rc
+  shift 2
+  "$@" >"$out" 2>&1 &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$i" -ge $((secs * 10)) ]; then
+      kill "$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null
+      return 124
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  wait "$pid"
+  rc=$?
+  return "$rc"
+}
+
+# find_up <start-dir> <stop-dir> <relative-path>: print the first folder (from start up to stop)
+# that contains relative-path.
+find_up() {
+  local d="$1"
+  while :; do
+    if [ -e "$d/$3" ]; then printf '%s' "$d"; return 0; fi
+    [ "$d" != "$2" ] && [ "$d" != "/" ] || return 1
+    d=$(dirname "$d")
+  done
+}

@@ -24,7 +24,7 @@ commits() { git -C "$1" rev-list --count HEAD; }
 
 # ---------- guard-read ----------
 gr="$hooks/guard-read.sh"
-rd() { jq -n --arg f "$2" '{file_path:$f, content:""}' | "$gr" | jq -r '.permission'; }
+rd() { jq -n --arg f "$2" '{file_path:$f, content:""}' | CURSOR_PROJECT_DIR="$tmp" "$gr" | jq -r '.permission'; }
 check "read .env -> deny" deny "$(rd x /repo/.env)"
 check "read .env.local -> deny" deny "$(rd x /repo/apps/api/.env.local)"
 check "read .env.example -> allow" allow "$(rd x /repo/.env.example)"
@@ -34,7 +34,7 @@ check "read credentials.json -> deny" deny "$(rd x /repo/credentials.json)"
 check "read AuthKey.p8 -> deny" deny "$(rd x /repo/AuthKey_ABC.p8)"
 check "read README.md -> allow" allow "$(rd x /repo/README.md)"
 check "read environment.ts -> allow" allow "$(rd x /repo/src/environment.ts)"
-check "read malformed input -> allow" allow "$(printf 'nope' | "$gr" | jq -r '.permission')"
+check "read malformed input -> allow" allow "$(printf 'nope' | CURSOR_PROJECT_DIR="$tmp" "$gr" | jq -r '.permission')"
 
 # ---------- project dir (the global stop hook runs in ~/.cursor) ----------
 mkrepo "$tmp/feat" "cursor/topic" "$owner_email"

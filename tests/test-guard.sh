@@ -133,11 +133,11 @@ t allow "$tmp/main" "git status"
 t allow "/nonexistent" "ls"
 
 # Bad input must not crash the hook. Empty command means allow.
-out=$(printf 'not json' | "$guard" | jq -r '.permission')
+out=$(cd "$tmp" && printf 'not json' | "$guard" | jq -r '.permission')
 check "malformed input -> allow" "allow" "$out"
 
 # Output shape: all three keys exist.
-keys=$(printf '%s' '{"command":"git push --force","cwd":"."}' | "$guard" | jq -r 'keys | join(",")')
+keys=$(cd "$tmp" && printf '%s' '{"command":"git push --force","cwd":"."}' | "$guard" | jq -r 'keys | join(",")')
 check "output keys" "agent_message,permission,user_message" "$keys"
 
 # The stop hook: no changes -> {}. Failing verify -> followup_message.
@@ -145,6 +145,7 @@ mkdir -p "$tmp/feat/scripts"
 printf '#!/usr/bin/env bash\necho BROKEN CHECK\nexit 1\n' >"$tmp/feat/scripts/verify"
 chmod +x "$tmp/feat/scripts/verify"
 stop="$root/global/hooks/stop-verify.sh"
+rm -f "$tmp/feat/.git/jt-forge-events" # the guard denies above logged events (compound step)
 out=$(cd "$tmp/feat" && printf '{"status":"completed","loop_count":0}' | CURSOR_PROJECT_DIR="" "$stop")
 check "stop hook: untracked change + failing verify -> followup" "yes" "$(printf '%s' "$out" | jq -r 'if (.followup_message // "") | test("BROKEN CHECK") then "yes" else "no" end')"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/feat/scripts/verify"

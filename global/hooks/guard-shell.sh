@@ -21,7 +21,10 @@ reply() { # reply <permission> <user message> <agent message>
     '{permission:$p, user_message:$u, agent_message:$a}'
   exit 0
 }
-deny() { reply deny "$1" "$2"; }
+deny() {
+  [ -z "$top" ] || log_event "$top" guard-shell "$1 Command: $cmd"
+  reply deny "$1" "$2"
+}
 ask() { reply ask "$1" "Wait for the user to approve. Do not retry in another form."; }
 has() { [[ "$cmd" =~ $1 ]]; }
 policy() { [ -n "$top" ] && env_get "$top/.cursor/harness.env" "$1" "" || true; }

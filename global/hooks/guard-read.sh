@@ -22,6 +22,7 @@ case "$name" in
 esac
 
 if [ "$blocked" -eq 1 ]; then
+  log_event "$(project_dir)" guard-read "tried to read secret file $name"
   jq -n --arg n "$name" '{permission:"deny", user_message:("Blocked: the agent tried to read a secret file ("+$n+").")}'
 else
   jq -n '{permission:"allow"}'
