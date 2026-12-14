@@ -14,7 +14,9 @@ jobs:
           fetch-depth: 0
       - name: Secret scan and format hooks
         run: pipx run pre-commit run --all-files
-      - name: Verify
+      - name: Install stack dependencies (scripts/ci-setup.d)
+        run: for f in scripts/ci-setup.d/*.sh; do [ -e "$f" ] || continue; bash "$f"; done
+      - name: Verify (tests, lint, layer checks, size checks)
         run: ./scripts/verify
   author-check:
     if: github.event_name == 'pull_request'

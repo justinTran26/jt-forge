@@ -68,10 +68,17 @@ mkdir -p "$stage/.cursor/hooks"
 cp -p "$root"/global/hooks/*.sh "$stage/.cursor/hooks/"
 mkdir -p "$stage/scripts/verify.d" "$stage/.cursor/rules"
 cp -p "$root/global/bin/trash" "$stage/scripts/trash"
+mkdir -p "$stage/.cursor/agents"
+cp -p "$root"/global/agents/*.md "$stage/.cursor/agents/"
 for s in "${stacks[@]}"; do
   sd="$root/stacks/$s"
   [ ! -d "$sd/rules" ] || cp -p "$sd"/rules/* "$stage/.cursor/rules/"
   [ ! -d "$sd/verify.d" ] || cp -p "$sd"/verify.d/* "$stage/scripts/verify.d/"
+  [ ! -d "$sd/files" ] || cp -a "$sd/files/." "$stage/"
+  if [ -d "$sd/ci-setup.d" ]; then
+    mkdir -p "$stage/scripts/ci-setup.d"
+    cp -p "$sd"/ci-setup.d/* "$stage/scripts/ci-setup.d/"
+  fi
   [ ! -f "$sd/environment.json" ] || cp -p "$sd/environment.json" "$stage/.cursor/environment.json"
   [ ! -f "$sd/dependabot.snippet.yml" ] || cat "$sd/dependabot.snippet.yml" >>"$stage/.github/dependabot.yml"
   if [ -f "$sd/harness.set" ]; then # KEY=VALUE lines. They set policy keys in harness.env.

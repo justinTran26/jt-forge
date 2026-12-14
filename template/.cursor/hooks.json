@@ -1,6 +1,12 @@
 {
   "version": 1,
   "hooks": {
+    "preToolUse": [
+      { "command": ".cursor/hooks/tdd-guard.sh", "matcher": "Write", "timeout": 10 }
+    ],
+    "postToolUse": [
+      { "command": ".cursor/hooks/quality-on-edit.sh", "matcher": "Write", "timeout": 60 }
+    ],
     "beforeShellExecution": [
       {
         "command": ".cursor/hooks/guard-shell.sh",

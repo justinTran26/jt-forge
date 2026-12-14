@@ -7,7 +7,9 @@
 # Output (stdout JSON): {"followup_message": "..."}  (empty object = no follow-up)
 # Source: https://docs.grok.com/build/agents-window/hooks (stop). The loop limit is set
 # per script with "loop_limit" in hooks.json.
-# Policy: COMMIT_NUDGE=0 in .cursor/harness.env turns off step 2.
+# 3. If the hooks caught problems (see log_event in _lib.sh), ask once for rule proposals
+#    (the compound skill). The agent only proposes. The user approves.
+# Policy in .cursor/harness.env: COMMIT_NUDGE=0 turns off step 2. COMPOUND_NUDGE=0 turns off step 3.
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=_lib.sh
@@ -22,21 +24,30 @@ loop_count=$(jqr '.loop_count // 0')
 top=$(project_dir)
 git -C "$top" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo '{}'; exit 0; }
 cd "$top" || { echo '{}'; exit 0; }
-dirty . || { echo '{}'; exit 0; }
 
-if [ -x ./scripts/verify ]; then
-  if ! out=$(./scripts/verify 2>&1); then
-    tail_out=$(printf '%s\n' "$out" | tail -n 40)
-    jq -n --arg m "scripts/verify failed. Fix the errors. Then run it again.
+if dirty .; then
+  if [ -x ./scripts/verify ]; then
+    if ! out=$(./scripts/verify 2>&1); then
+      tail_out=$(printf '%s\n' "$out" | tail -n 40)
+      jq -n --arg m "scripts/verify failed. Fix the errors. Then run it again.
 $tail_out" '{followup_message: $m}'
+      exit 0
+    fi
+  fi
+  nudge=$(env_get .cursor/harness.env COMMIT_NUDGE 1)
+  if [ "$nudge" = "1" ] && [ "$loop_count" = "0" ] && [ -f .cursor/owner.env ] && ! is_protected_branch .; then
+    branch=$(current_branch .)
+    jq -n --arg b "$branch" '{followup_message: ("Verify passed. You have uncommitted changes on branch " + $b + ". Commit them now as one logical change with a clear message. Do not push. Do not open a pull request.")}'
     exit 0
   fi
 fi
 
-nudge=$(env_get .cursor/harness.env COMMIT_NUDGE 1)
-if [ "$nudge" = "1" ] && [ "$loop_count" = "0" ] && [ -f .cursor/owner.env ] && ! is_protected_branch .; then
-  branch=$(current_branch .)
-  jq -n --arg b "$branch" '{followup_message: ("Verify passed. You have uncommitted changes on branch " + $b + ". Commit them now as one logical change with a clear message. Do not push. Do not open a pull request.")}'
+# Compound step: if hooks caught problems in this session, ask once for rule proposals.
+ev=$(events_file .)
+if [ "$(env_get .cursor/harness.env COMPOUND_NUDGE 1)" = "1" ] && [ -n "$ev" ] && [ -s "$ev" ]; then
+  list=$(tail -n 10 "$ev")
+  rm -f "$ev"
+  jq -n --arg l "$list" '{followup_message: ("The hooks caught these problems in this session:\n" + $l + "\nUse the compound skill. Propose changes to rules, skills, or tests that stop each problem next time. Show them as a diff. Do not edit any rule, skill, or AGENTS.md file. Wait for the user to approve.")}'
   exit 0
 fi
 echo '{}'

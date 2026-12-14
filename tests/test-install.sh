@@ -57,7 +57,9 @@ check "manifest removed" "no" "$([ -f "$fh/.cursor/.jt-forge/manifest" ] && echo
 fh3=$(mktemp -d)
 HOME="$fh3" "$inst" >/dev/null 2>&1
 check "installed: hooks/_lib.sh" "yes" "$([ -f "$fh3/.cursor/hooks/_lib.sh" ] && echo yes || echo no)"
-for f in hooks/guard-read.sh hooks/pre-compact-wip.sh hooks/session-start.sh hooks/stop-verify.sh bin/trash; do
+check "installed: agents/plan-reviewer.md" "yes" "$([ -f "$fh3/.cursor/agents/plan-reviewer.md" ] && echo yes || echo no)"
+check "installed: skills compound + plan-review" "yes" "$([ -f "$fh3/.cursor/skills/compound/SKILL.md" ] && [ -f "$fh3/.cursor/skills/plan-review/SKILL.md" ] && echo yes || echo no)"
+for f in hooks/tdd-guard.sh hooks/quality-on-edit.sh hooks/guard-read.sh hooks/pre-compact-wip.sh hooks/session-start.sh hooks/stop-verify.sh bin/trash; do
   check "installed + executable: $f" "yes" "$([ -x "$fh3/.cursor/$f" ] && echo yes || echo no)"
 done
 check "global hooks.json: every command exists" "0" "$(jq -r '.hooks[][].command' "$fh3/.cursor/hooks.json" | while read -r c; do [ -x "$fh3/.cursor/$c" ] || echo miss; done | wc -l | tr -d ' ')"

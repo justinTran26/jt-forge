@@ -23,6 +23,12 @@ It has two layers:
 | One package manager per repo. | guard hook, `.cursor/harness.env` |
 | Save work before the context is compacted. | `pre-compact-wip.sh` (local commit, branch only) |
 | Commit verified work. | stop hook (one follow-up message) |
+| Test first (opt-in: `TDD_GUARD=1`). | `tdd-guard.sh` (preToolUse on Write) |
+| Lint and format each edited file. | `quality-on-edit.sh` (postToolUse on Write) |
+| Turn mistakes into rule proposals. Never edit rules alone. | hooks log events, stop hook, `compound` skill |
+| Review the plan before code. | `plan-review` skill, `plan-reviewer` subagent (read-only) |
+| Keep layers clean (UI does not import data; routers, services, repositories). | dependency-cruiser, import-linter (verify, CI) |
+| Keep files and functions small. | ESLint max-lines, max-lines-per-function, complexity; Ruff C901; `scripts/file-length.sh` (warnings; `SIZE_STRICT=1` fails) |
 
 Rules in a prompt are soft. Hooks, the sandbox, CI, and GitHub branch protection are the hard limits.
 
@@ -49,7 +55,9 @@ scripts/install-global.sh --uninstall
 
 - User hooks in `~/.cursor/hooks.json` do not run in Cloud Agents. Cloud Agents run the repo hooks (`.cursor/hooks.json`), so `apply.sh` copies the hooks into each repo.
 - `cursorignore.template` is installed as `.cursorignore` by `apply.sh`.
-- Policy for the hooks is in `.cursor/harness.env` (plain KEY=VALUE, never executed). Keys: AUTOCOMMIT_WIP, COMMIT_NUDGE, PACKAGE_MANAGER_JS, PACKAGE_MANAGER_PY.
+- Policy for the hooks is in `.cursor/harness.env` (plain KEY=VALUE, never executed). Keys: AUTOCOMMIT_WIP, COMMIT_NUDGE, COMPOUND_NUDGE, PACKAGE_MANAGER_JS, PACKAGE_MANAGER_PY, TDD_GUARD, TDD_GUARD_IGNORE, QUALITY_ON_EDIT, QUALITY_TIMEOUT, QUALITY_TYPECHECK, SIZE_STRICT.
+- Layer and size checks skip with a message when the tool is not installed. Add `dependency-cruiser` (Expo) or `import-linter` (FastAPI) as a dev dependency to turn them on. CI installs stack dependencies from `scripts/ci-setup.d/`.
+- Real-tool tests: `NODE_TOOLS=<folder with node_modules> tests/test-stack-tools.sh`. Without tools, those tests print SKIP.
 - Ideas from other public setups, and their licenses: see CREDITS.md.
 - Needs `jq` and `git`. Tests: `tests/run-all.sh`.
 - The GitHub MCP server runs in read-only mode (`/mcp/readonly`).
@@ -58,6 +66,11 @@ scripts/install-global.sh --uninstall
 
 - Rules: https://docs.grok.com/build/agents-window/rules
 - Hooks: https://docs.grok.com/build/agents-window/hooks
+- Subagents: https://docs.grok.com/build/agents-window/subagents
+- dependency-cruiser rules: https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md
+- import-linter layers: https://import-linter.readthedocs.io/en/stable/contract_types/layers/
+- ESLint size rules: https://eslint.org/docs/latest/rules/max-lines, https://eslint.org/docs/latest/rules/max-lines-per-function, https://eslint.org/docs/latest/rules/complexity
+- Ruff C901: https://docs.astral.sh/ruff/rules/complex-structure/
 - permissions.json: https://docs.grok.com/build/agents-window/reference/permissions
 - sandbox.json: https://docs.grok.com/build/agents-window/reference/sandbox
 - Cloud agent environment: https://docs.grok.com/build/agents-window/cloud-agent/configuration-in-code

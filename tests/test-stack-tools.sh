@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Integration tests with the real tools: dependency-cruiser, ESLint, import-linter, ruff.
+# Each part runs only when its tool is found. Else it prints SKIP.
+#   NODE_TOOLS=<folder with node_modules/.bin/{depcruise,eslint}>  (with typescript-eslint installed)
+#   lint-imports and ruff: found on PATH.
+set -u
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root="$here/.."
+# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR
+. "$here/lib.sh"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mkrepo() {
+  git init -q -b cursor/topic "$1"
+  mkdir -p "$1/.cursor" "$1/scripts"
+  cp "$root/template/scripts/file-length.sh" "$1/scripts/"
+}
+
+# ---------- Expo: dependency-cruiser and ESLint size rules ----------
+nt="${NODE_TOOLS:-}"
+if [ -n "$nt" ] && [ -x "$nt/node_modules/.bin/depcruise" ] && [ -x "$nt/node_modules/.bin/eslint" ]; then
+  e="$tmp/e"
+  mkrepo "$e"
+  m="$e/apps/mobile"
+  mkdir -p "$m/app" "$m/components" "$m/hooks" "$m/data"
+  cp -R "$nt/node_modules" "$m/node_modules"
+  cp "$root/stacks/expo-rn/files/apps/mobile/.dependency-cruiser.cjs" "$m/"
+  printf 'import tseslint from "typescript-eslint";\nexport default [...tseslint.configs.recommended];\n' >"$m/eslint.config.mjs"
+  printf 'export const db = 1;\n' >"$m/data/db.ts"
+  printf 'import { db } from "../data/db";\nexport const useDb = () => db;\n' >"$m/hooks/useDb.ts"
+  printf 'import { useDb } from "../hooks/useDb";\nexport const x = useDb;\n' >"$m/app/index.ts"
+  lay() { (cd "$e" && bash "$root/stacks/expo-rn/verify.d/11-expo-layers.sh" >/dev/null 2>&1; echo $?); }
+  check "depcruise: clean layers -> exit 0" 0 "$(lay)"
+  printf 'import { db } from "../data/db";\nexport const x = db;\n' >"$m/app/index.ts"
+  check "depcruise: UI imports data -> exit 1" 1 "$(lay)"
+  printf 'import { x } from "../app/index";\nexport const y = x;\n' >"$m/data/back.ts"
+  out=$(cd "$e" && bash "$root/stacks/expo-rn/verify.d/11-expo-layers.sh" 2>&1)
+  check "depcruise: names the rule lower-not-to-ui" yes "$(printf '%s' "$out" | grep -q lower-not-to-ui && echo yes || echo no)"
+  {
+    echo 'export function big(a: number): number {'
+    for i in $(seq 1 12); do echo "  if (a === $i) { return $i; }"; done
+    echo '  return -1;'
+    echo '}'
+  } >"$m/components/Big.ts"
+  out=$(cd "$e" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" 2>&1)
+  rc=$?
+  check "eslint size: complexity warning" yes "$(printf '%s' "$out" | grep -q 'complexity of 13' && echo yes || echo no)"
+  check "eslint size: warn only -> exit 0" 0 "$rc"
+  echo SIZE_STRICT=1 >"$e/.cursor/harness.env"
+  check "eslint size: SIZE_STRICT=1 -> exit 1" 1 "$(cd "$e" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" >/dev/null 2>&1; echo $?)"
+else
+  echo "SKIP  Expo tool tests (set NODE_TOOLS)"
+fi
+
+# ---------- FastAPI: import-linter ----------
+if command -v lint-imports >/dev/null 2>&1; then
+  f="$tmp/f"
+  mkrepo "$f"
+  b="$f/backend"
+  mkdir -p "$b/app/routers" "$b/app/services" "$b/app/repositories"
+  cp "$root/stacks/fastapi/files/backend/.importlinter" "$b/"
+  for d in app app/routers app/services app/repositories; do touch "$b/$d/__init__.py"; done
+  echo 'from app.services import users' >"$b/app/routers/users.py"
+  echo 'from app.repositories import users' >"$b/app/services/users.py"
+  echo 'X = 1' >"$b/app/repositories/users.py"
+  li() { (cd "$f" && bash "$root/stacks/fastapi/verify.d/21-fastapi-layers.sh" >/dev/null 2>&1; echo $?); }
+  check "import-linter: clean layers -> exit 0" 0 "$(li)"
+  echo 'from app.routers import users' >"$b/app/repositories/bad.py"
+  check "import-linter: repository imports router -> exit 1" 1 "$(li)"
+  rm "$b/app/repositories/bad.py"
+  rmdir "$b/app/repositories" 2>/dev/null || rm -r "$b/app/repositories"
+  sed -i.bak 's/^from app.repositories import users$/X = 2/' "$b/app/services/users.py"
+  check "import-linter: missing optional layer -> exit 0" 0 "$(li)"
+else
+  echo "SKIP  import-linter tests (lint-imports not on PATH)"
+fi
+
+# ---------- FastAPI: ruff C901 ----------
+if command -v ruff >/dev/null 2>&1; then
+  g="$tmp/g"
+  mkrepo "$g"
+  mkdir -p "$g/backend"
+  {
+    echo 'def f(a):'
+    for i in $(seq 1 12); do printf '    if a == %s:\n        return %s\n' "$i" "$i"; done
+    echo '    return -1'
+  } >"$g/backend/cx.py"
+  out=$(cd "$g" && bash "$root/stacks/fastapi/verify.d/22-fastapi-size.sh" 2>&1)
+  rc=$?
+  check "ruff C901: complexity reported" yes "$(printf '%s' "$out" | grep -q C901 && echo yes || echo no)"
+  check "ruff C901: warn only -> exit 0" 0 "$rc"
+  echo SIZE_STRICT=1 >"$g/.cursor/harness.env"
+  check "ruff C901: SIZE_STRICT=1 -> exit 1" 1 "$(cd "$g" && bash "$root/stacks/fastapi/verify.d/22-fastapi-size.sh" >/dev/null 2>&1; echo $?)"
+else
+  echo "SKIP  ruff tests (ruff not on PATH)"
+fi
+
+finish
