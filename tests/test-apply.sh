@@ -101,13 +101,13 @@ echo a >a.txt && git add a.txt && git commit -q -m "by owner"
 out=$(./scripts/check-author.sh "HEAD~1..HEAD" 2>&1)
 check "check-author OK for owner commit" "check-author: OK" "$out"
 GIT_AUTHOR_NAME="Cursor Agent" GIT_AUTHOR_EMAIL="cursoragent@cursor.com" GIT_COMMITTER_NAME="Cursor Agent" GIT_COMMITTER_EMAIL="cursoragent@cursor.com" git commit -q --allow-empty -m "by tool"
-./scripts/check-author.sh "HEAD~1..HEAD" >"$tmp/ca.log" 2>&1
+env -u GITHUB_ACTIONS ./scripts/check-author.sh "HEAD~1..HEAD" >"$tmp/ca.log" 2>&1
 check "check-author warn exits 0 by default" "0" "$?"
 check "check-author warns for tool commit" "yes" "$(grep -q 'WARNING: commit .*author is' "$tmp/ca.log" && echo yes || echo no)"
 ./scripts/check-author.sh --strict "HEAD~1..HEAD" >/dev/null 2>&1
 check "check-author --strict exits 1" "1" "$?"
 git config user.email "wrong@example.com"
-./scripts/check-author.sh --config-only >"$tmp/ca2.log" 2>&1
+env -u GITHUB_ACTIONS ./scripts/check-author.sh --config-only >"$tmp/ca2.log" 2>&1
 check "check-author --config-only warns on wrong config" "yes" "$(grep -q 'WARNING: git user.email' "$tmp/ca2.log" && echo yes || echo no)"
 GITHUB_ACTIONS=true ./scripts/check-author.sh "HEAD~1..HEAD" >"$tmp/ca3.log" 2>&1
 check "check-author uses ::warning:: in CI" "yes" "$(grep -q '^::warning::' "$tmp/ca3.log" && echo yes || echo no)"
