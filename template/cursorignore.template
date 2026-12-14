@@ -1,0 +1,17 @@
+# Installed as .cursorignore by scripts/apply.sh
+# Generated and large
+ios/
+android/
+dist/
+build/
+coverage/
+*.map
+# Secrets and signing
+.env*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+*.jks
+*.pem
+*.key

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# One command for all checks. Each file in scripts/verify.d/*.sh is one check group.
+# Stacks (stacks/*) add files to scripts/verify.d/. Add your own files there too.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+shopt -s nullglob
+checks=(scripts/verify.d/*.sh)
+if [ "${#checks[@]}" -eq 0 ]; then
+  echo "verify: no checks found in scripts/verify.d/. Add at least one check." >&2
+  exit 1
+fi
+for c in "${checks[@]}"; do
+  echo "==> $c"
+  bash "$c"
+done
+echo "verify: OK"

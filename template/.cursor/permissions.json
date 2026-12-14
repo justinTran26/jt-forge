@@ -1,0 +1,13 @@
+{
+  "terminalAllowlist": [
+    "git status",
+    "git diff",
+    "git log",
+    "git branch",
+    "git switch",
+    "git add",
+    "git commit",
+    "./scripts/verify",
+    "./scripts/check-author.sh"
+  ]
+}

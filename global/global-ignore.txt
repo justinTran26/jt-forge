@@ -1,0 +1,12 @@
+# Paste into Cursor Settings, Indexing, global ignore patterns.
+**/.env
+**/.env.*
+**/credentials.json
+**/secrets.json
+**/*.key
+**/*.pem
+**/id_rsa
+**/*.p8
+**/*.p12
+**/*.mobileprovision
+**/*.jks

@@ -1,0 +1,5 @@
+{
+  "image": "public.ecr.aws/docker/library/node:22-bookworm",
+  "install": "echo 'Set the install command for this repo'",
+  "start": "true"
+}

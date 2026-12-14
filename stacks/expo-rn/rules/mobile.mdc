@@ -1,0 +1,11 @@
+---
+description: Expo and React Native conventions
+globs: apps/mobile/**/*.ts,apps/mobile/**/*.tsx
+alwaysApply: false
+---
+
+- Use TypeScript strict mode. Use "any" only with a comment that says why.
+- Use function components and hooks.
+- Never put a secret in an EXPO_PUBLIC_ variable. Those values ship in the app.
+- Use fontVariant: ['tabular-nums'] for money and counters.
+- Read the Expo SDK docs for the installed SDK version before you add a native module.

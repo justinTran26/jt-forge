@@ -1,0 +1,8 @@
+title = "repo gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dev-only fake values"
+paths = ['''\.env\.example$''']

@@ -1,0 +1,4 @@
+title = "jt-forge gitleaks config"
+
+[extend]
+useDefault = true
