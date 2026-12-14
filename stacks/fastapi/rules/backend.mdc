@@ -1,0 +1,9 @@
+---
+description: FastAPI conventions
+globs: backend/**/*.py
+alwaysApply: false
+---
+
+- Type every function. Validate input with Pydantic models.
+- Read settings from environment variables. Never hard-code a secret.
+- Add a test for each new route.

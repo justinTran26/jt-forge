@@ -1,0 +1,62 @@
+# jt-forge
+
+A small, public toolkit that sets rules for AI coding agents (Cursor desktop app and Cloud Agents) across all my repos.
+
+It has two layers:
+
+1. **Global** (`global/`): files that go to `~/.cursor/` on one machine.
+2. **Template** (`template/` and `stacks/`): files that go into each repo.
+
+## What it enforces
+
+| Rule | Where it is enforced |
+|---|---|
+| Work only on branches. Never commit or push to main. | guard hook, AGENTS.md, branch protection |
+| Ask before `git push` and `gh pr create`. | guard hook |
+| Never force push, merge, or skip hooks. | guard hook |
+| Commit only as the repo owner. | guard hook, `scripts/check-author.sh` (local, pre-commit, CI) |
+| Run verify before "done". | AGENTS.md, stop hook, CI |
+| No secrets in git. | gitleaks (pre-commit and CI) |
+| Network blocked by default. | `sandbox.json` |
+
+Rules in a prompt are soft. Hooks, the sandbox, CI, and GitHub branch protection are the hard limits.
+
+## Use it
+
+~~~bash
+# 1. Global files (one machine). See what would happen first.
+scripts/install-global.sh --dry-run
+scripts/install-global.sh
+# Then paste global/user-rules.md and global/global-ignore.txt into Cursor Settings.
+# Set GITHUB_MCP_TOKEN (a read-only token) in your environment. No token is stored in this repo.
+
+# 2. A repo. This copies files. It does not commit.
+scripts/apply.sh --stack expo-rn --stack fastapi /path/to/repo
+
+# 3. Check a repo later.
+scripts/harness-check.sh /path/to/repo
+
+# Remove the global files and restore the old ones.
+scripts/install-global.sh --uninstall
+~~~
+
+## Notes
+
+- User hooks in `~/.cursor/hooks.json` do not run in Cloud Agents. Cloud Agents run the repo hooks (`.cursor/hooks.json`), so `apply.sh` copies the hooks into each repo.
+- `cursorignore.template` is installed as `.cursorignore` by `apply.sh`.
+- Needs `jq` and `git`. Tests: `tests/run-all.sh`.
+- The GitHub MCP server runs in read-only mode (`/mcp/readonly`).
+
+## Sources
+
+- Rules: https://docs.grok.com/build/agents-window/rules
+- Hooks: https://docs.grok.com/build/agents-window/hooks
+- permissions.json: https://docs.grok.com/build/agents-window/reference/permissions
+- sandbox.json: https://docs.grok.com/build/agents-window/reference/sandbox
+- Cloud agent environment: https://docs.grok.com/build/agents-window/cloud-agent/configuration-in-code
+- AGENTS.md format: https://agents.md
+- GitHub MCP server: https://github.com/github/github-mcp-server
+
+## License
+
+MIT. See LICENSE.

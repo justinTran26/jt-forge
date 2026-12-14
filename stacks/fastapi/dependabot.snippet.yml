@@ -1,0 +1,4 @@
+  - package-ecosystem: pip
+    directory: "/backend"
+    schedule:
+      interval: weekly
