@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- New hooks: tdd-guard (preToolUse, opt-in), quality-on-edit (postToolUse, local lint and format per file, time limit).
+- Compound step: hooks log what they catch; the stop hook asks once for a rule proposal diff; new compound skill.
+- New plan-review skill and read-only plan-reviewer subagent.
+- Stricter coding principles rule.
+- Stacks: dependency-cruiser layers (Expo), import-linter layers (FastAPI), size and complexity checks (warnings), CI setup step.
+- New scripts/file-length.sh. New tests: test-quality, test-stack-tools.
+
 ## 0.2.0 (unreleased)
 
 - New hooks: guard-read (secret files), pre-compact-wip (local WIP commit), session-start (git status note). Stop hook asks once for a commit.
