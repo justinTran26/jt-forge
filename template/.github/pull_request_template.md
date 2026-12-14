@@ -14,3 +14,4 @@ Official docs URLs.
 - [ ] The commits use the repo owner identity (`./scripts/check-author.sh`).
 - [ ] No secrets in the diff.
 - [ ] Verify passed.
+- [ ] AI help: I read every changed line. (Add the tool name here if you want to say it.)

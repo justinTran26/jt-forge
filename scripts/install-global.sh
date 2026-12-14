@@ -53,7 +53,8 @@ install_all() {
   }
   stamp=$(date +%Y%m%d-%H%M%S)
   backup_root="$state/backup/$stamp"
-  mapfile -t files < <(cd "$src" && find . -type f ! -name user-rules.md ! -name global-ignore.txt | sed 's|^\./||' | sort)
+  files=()
+  while IFS= read -r f; do files+=("$f"); done < <(cd "$src" && find . -type f ! -name user-rules.md ! -name global-ignore.txt | sed 's|^\./||' | sort)
   for rel in "${files[@]}"; do
     s="$src/$rel"
     d="$dest/$rel"

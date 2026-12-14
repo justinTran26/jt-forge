@@ -18,7 +18,9 @@
     "npx:expo lint*",
     "pytest",
     "ruff",
-    "./scripts/verify"
+    "./scripts/verify",
+    "trash",
+    "./scripts/trash"
   ],
   "mcpAllowlist": [
     "github:get_*",

@@ -18,6 +18,11 @@ It has two layers:
 | Run verify before "done". | AGENTS.md, stop hook, CI |
 | No secrets in git. | gitleaks (pre-commit and CI) |
 | Network blocked by default. | `sandbox.json` |
+| Never read secret files (shell or editor). | guard hook, `guard-read.sh` hook, `.cursorignore` |
+| Delete with trash. Recursive rm only for rebuildable folders. | guard hook, `scripts/trash` |
+| One package manager per repo. | guard hook, `.cursor/harness.env` |
+| Save work before the context is compacted. | `pre-compact-wip.sh` (local commit, branch only) |
+| Commit verified work. | stop hook (one follow-up message) |
 
 Rules in a prompt are soft. Hooks, the sandbox, CI, and GitHub branch protection are the hard limits.
 
@@ -44,6 +49,8 @@ scripts/install-global.sh --uninstall
 
 - User hooks in `~/.cursor/hooks.json` do not run in Cloud Agents. Cloud Agents run the repo hooks (`.cursor/hooks.json`), so `apply.sh` copies the hooks into each repo.
 - `cursorignore.template` is installed as `.cursorignore` by `apply.sh`.
+- Policy for the hooks is in `.cursor/harness.env` (plain KEY=VALUE, never executed). Keys: AUTOCOMMIT_WIP, COMMIT_NUDGE, PACKAGE_MANAGER_JS, PACKAGE_MANAGER_PY.
+- Ideas from other public setups, and their licenses: see CREDITS.md.
 - Needs `jq` and `git`. Tests: `tests/run-all.sh`.
 - The GitHub MCP server runs in read-only mode (`/mcp/readonly`).
 
