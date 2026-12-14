@@ -41,10 +41,12 @@ present() {
 
 managed .cursor/hooks.json "$root/template/.cursor/hooks.json"
 managed .cursor/hooks/guard-shell.sh "$root/global/hooks/guard-shell.sh"
-for h in stop-verify guard-read pre-compact-wip session-start _lib; do
+for h in stop-verify guard-read pre-compact-wip session-start tdd-guard quality-on-edit _lib; do
   managed ".cursor/hooks/$h.sh" "$root/global/hooks/$h.sh"
 done
 managed scripts/trash "$root/global/bin/trash"
+managed scripts/file-length.sh "$root/template/scripts/file-length.sh"
+managed .cursor/agents/plan-reviewer.md "$root/global/agents/plan-reviewer.md"
 managed .cursor/rules/10-coding-principles.mdc "$root/template/.cursor/rules/10-coding-principles.mdc"
 managed scripts/check-author.sh "$root/template/scripts/check-author.sh"
 managed scripts/verify "$root/template/scripts/verify"
@@ -76,7 +78,7 @@ fi
 if [ -f "$target/.github/CODEOWNERS" ] && grep -q '@OWNER_GITHUB' "$target/.github/CODEOWNERS"; then
   warn "CODEOWNERS still has the @OWNER_GITHUB placeholder"
 fi
-for f in .cursor/hooks/guard-shell.sh .cursor/hooks/guard-read.sh .cursor/hooks/stop-verify.sh .cursor/hooks/pre-compact-wip.sh .cursor/hooks/session-start.sh scripts/verify scripts/check-author.sh scripts/trash; do
+for f in .cursor/hooks/guard-shell.sh .cursor/hooks/guard-read.sh .cursor/hooks/stop-verify.sh .cursor/hooks/pre-compact-wip.sh .cursor/hooks/session-start.sh .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh scripts/verify scripts/check-author.sh scripts/trash; do
   [ ! -f "$target/$f" ] || [ -x "$target/$f" ] || warn "$f is not executable"
 done
 if [ -f "$target/.cursor/owner.env" ]; then

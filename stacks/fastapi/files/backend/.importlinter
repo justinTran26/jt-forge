@@ -1,0 +1,33 @@
+# jt-forge default layers for a FastAPI app. Edit root_package and the layers to match your code.
+# Layers, from high to low: main -> routers -> services -> repositories -> models.
+# A layer can import a lower layer. A lower layer never imports a higher one.
+# A name in parentheses is skipped when the module does not exist.
+# Docs: https://import-linter.readthedocs.io/en/stable/contract_types/layers/
+#       https://import-linter.readthedocs.io/en/stable/get_started/configure/
+
+[importlinter]
+root_package = app
+
+[importlinter:contract:layers]
+name = main -> routers -> services -> repositories -> models
+type = layers
+containers =
+    app
+layers =
+    (main)
+    (routers)
+    (services)
+    (repositories)
+    (models)
+
+# Optional: routers call services, not repositories. Turn it on when both folders exist
+# (import-linter stops with an error when a module in this contract does not exist).
+# Docs: https://import-linter.readthedocs.io/en/stable/contract_types/forbidden/
+# [importlinter:contract:routers-use-services]
+# name = Routers call services, not repositories
+# type = forbidden
+# source_modules =
+#     app.routers
+# forbidden_modules =
+#     app.repositories
+# allow_indirect_imports = True

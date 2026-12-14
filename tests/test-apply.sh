@@ -34,14 +34,19 @@ check "dependabot has npm + pip + actions" "3" "$(grep -c 'package-ecosystem' "$
 check "owner.env email" "1" "$(grep -c "OWNER_EMAIL=\"$owner\"" "$repo/.cursor/owner.env")"
 check "scripts are executable" "yes" "$([ -x "$repo/scripts/verify" ] && [ -x "$repo/.cursor/hooks/guard-shell.sh" ] && echo yes || echo no)"
 for f in .cursor/harness.env .cursor/hooks/_lib.sh .cursor/hooks/guard-read.sh .cursor/hooks/pre-compact-wip.sh \
-  .cursor/hooks/session-start.sh .cursor/hooks/stop-verify.sh scripts/trash .cursor/rules/10-coding-principles.mdc; do
+  .cursor/hooks/session-start.sh .cursor/hooks/stop-verify.sh scripts/trash .cursor/rules/10-coding-principles.mdc \
+  .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh .cursor/agents/plan-reviewer.md scripts/file-length.sh \
+  apps/mobile/.dependency-cruiser.cjs backend/.importlinter scripts/verify.d/11-expo-layers.sh scripts/verify.d/12-expo-size.sh \
+  scripts/verify.d/21-fastapi-layers.sh scripts/verify.d/22-fastapi-size.sh scripts/ci-setup.d/10-expo-rn.sh scripts/ci-setup.d/20-fastapi.sh; do
   check "has $f" "yes" "$([ -f "$repo/$f" ] && echo yes || echo no)"
 done
+check "harness.env: TDD guard off by default" "1" "$(grep -c '^TDD_GUARD=0$' "$repo/.cursor/harness.env")"
+check "CI runs ci-setup.d before verify" "1" "$(grep -c 'for f in scripts/ci-setup.d' "$repo/.github/workflows/ci.yml")"
 check "trash script is executable" "yes" "$([ -x "$repo/scripts/trash" ] && echo yes || echo no)"
 check "harness.env: JS package manager set by expo-rn stack" "1" "$(grep -c '^PACKAGE_MANAGER_JS=npm$' "$repo/.cursor/harness.env")"
 check "harness.env: Python package manager set by fastapi stack" "1" "$(grep -c '^PACKAGE_MANAGER_PY=uv$' "$repo/.cursor/harness.env")"
 check "harness.env: other keys kept" "1" "$(grep -c '^AUTOCOMMIT_WIP=1$' "$repo/.cursor/harness.env")"
-check "hooks.json lists all 5 hook events" "5" "$(jq '.hooks | length' "$repo/.cursor/hooks.json")"
+check "hooks.json lists all 7 hook events" "7" "$(jq '.hooks | length' "$repo/.cursor/hooks.json")"
 check "every hooks.json command exists" "0" "$(jq -r '.hooks[][].command' "$repo/.cursor/hooks.json" | while read -r c; do [ -x "$repo/$c" ] || echo miss; done | wc -l | tr -d ' ')"
 check "nothing committed by apply" "1" "$(git -C "$repo" rev-list --count HEAD)"
 
