@@ -27,3 +27,15 @@ jobs:
           fetch-depth: 0
       - name: Warn when a commit is not by the repo owner
         run: ./template/scripts/check-author.sh "origin/${{ github.base_ref }}..${{ github.event.pull_request.head.sha }}"
+  commit-messages:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+      - name: Check Conventional Commits (commitlint.config.mjs)
+        # Docs: https://commitlint.js.org/guides/ci-setup
+        run: >-
+          npx --yes -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0
+          commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose

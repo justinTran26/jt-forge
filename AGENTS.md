@@ -12,6 +12,7 @@ jt-forge is a public toolkit for agent rules, hooks, and guardrails. Bash script
 ## Git rules
 - Work only on branches. Open pull requests. Never commit to main. Never push to main.
 - Commit only as the repo owner (see `.cursor/owner.env`). No tool bylines. No Co-authored-by lines for tools.
+- Commit messages are Conventional Commits (`type(scope): subject`). CI checks them with commitlint.
 - Ask the user before you push or open a pull request. Never merge.
 
 ## Boundaries
