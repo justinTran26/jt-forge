@@ -35,7 +35,7 @@ check "tdd: off by default -> allow" allow "$(tg "$r/src/a.ts")"
 printf 'TDD_GUARD=1\nTDD_GUARD_IGNORE=^src/generated/\n' >"$r/.cursor/harness.env"
 git -C "$r" add -A && git -C "$r" commit -q -m policy
 check "tdd: source edit, no test change -> deny" deny "$(tg "$r/src/a.ts")"
-check "tdd: deny is logged for compound" yes "$(yes_no grep -q 'tdd-guard: code change before a test: src/a.ts' "$r/.git/jt-forge-events")"
+check "tdd: deny is logged for compound" yes "$(yes_no grep -q 'tdd-guard: code change before a test | src/a.ts' "$r/.git/jt-forge-events")"
 check "tdd: relative path -> deny" deny "$(tg src/a.ts)"
 check "tdd: tool_input as JSON string -> deny" deny "$(tg x '"{\"file_path\":\"src/a.ts\"}"')"
 check "tdd: python source -> deny" deny "$(tg "$r/app/service.py")"
@@ -72,7 +72,7 @@ fake "$q/backend/.venv/bin/ruff" 1 "F401 unused import"
 out=$(ctx "$q/backend/app.py")
 check "quality: ruff error -> context" yes "$(yes_no grep -q 'F401 unused import' <<<"$out")"
 check "quality: names the file" yes "$(yes_no grep -q 'backend/app.py' <<<"$out")"
-check "quality: failure is logged" yes "$(yes_no grep -q 'quality: checks failed on backend/app.py' "$q/.git/jt-forge-events")"
+check "quality: failure is logged" yes "$(yes_no grep -q 'quality: checks failed | backend/app.py' "$q/.git/jt-forge-events")"
 fake "$q/backend/.venv/bin/ruff" 0 ok
 check "quality: ruff clean -> {}" "{}" "$(qe "$q/backend/app.py" | jq -c .)"
 fake "$q/backend/.venv/bin/mypy" 1 "error: Incompatible types"
@@ -117,15 +117,30 @@ check "compound: guard deny is logged" yes "$(yes_no grep -q 'guard-shell: Block
 out=$(stopc 1)
 check "compound: events -> asks for compound skill" yes "$(yes_no grep -q 'compound skill' <<<"$out")"
 check "compound: lists the event" yes "$(yes_no grep -q 'recursive rm' <<<"$out")"
+check "compound: first event is not a repeat" no "$(yes_no grep -q '(repeat:' <<<"$out")"
+check "compound: nudge states the ratchet" yes "$(yes_no grep -q 'Ratchet' <<<"$out")"
 check "compound: says do not edit rules" yes "$(yes_no grep -q 'Do not edit any rule' <<<"$out")"
 check "compound: events cleared after nudge" no "$(yes_no [ -e "$c/.git/jt-forge-events" ])"
 check "compound: second stop -> none" none "$(stopc 2)"
 jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$hooks/guard-shell.sh" >/dev/null
+check "ratchet: history kept after the nudge" yes "$(yes_no [ -s "$c/.git/jt-forge-history" ])"
+check "ratchet: same problem in a later session -> repeat" yes "$(yes_no grep -q 'recursive rm.*(repeat: seen 1 time' "$c/.git/jt-forge-events")"
+check "ratchet: event keeps the detail" yes "$(yes_no grep -q '| Command: rm -rf src' "$c/.git/jt-forge-events")"
 printf 'COMPOUND_NUDGE=0\n' >"$c/.cursor/harness.env"
 check "compound: COMPOUND_NUDGE=0 -> none" none "$(stopc 0 | grep -v 'uncommitted' || echo none)"
 check "compound: events kept when off" yes "$(yes_no [ -s "$c/.git/jt-forge-events" ])"
 for _ in $(seq 1 30); do jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$hooks/guard-shell.sh" >/dev/null; done
 check "compound: event file is capped at 20 lines" 20 "$(wc -l <"$c/.git/jt-forge-events" | tr -d ' ')"
+lev() { (
+  # shellcheck source=/dev/null
+  . "$hooks/_lib.sh"
+  log_event "$c" "$@"
+); }
+lev demo "a new kind of problem" "some detail"
+check "ratchet: a new problem is not a repeat" "demo: a new kind of problem | some detail" "$(tail -n 1 "$c/.git/jt-forge-events" | cut -d' ' -f2-)"
+check "ratchet: history keeps the key, not the detail" "demo: a new kind of problem" "$(tail -n 1 "$c/.git/jt-forge-history")"
+for i in $(seq 1 205); do lev demo "problem $i"; done
+check "ratchet: history is capped at 200 lines" 200 "$(wc -l <"$c/.git/jt-forge-history" | tr -d ' ')"
 
 # ---------- file-length ----------
 fl="$root/template/scripts/file-length.sh"

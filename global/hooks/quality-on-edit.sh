@@ -84,5 +84,5 @@ case "$file" in
 esac
 
 [ -n "$report" ] || none
-[ "$failed" -eq 0 ] || log_event "$top" quality "checks failed on $rel"
+[ "$failed" -eq 0 ] || log_event "$top" quality "checks failed" "$rel"
 jq -n --arg f "$rel" --arg r "$report" '{additional_context: ("Quality check on " + $f + " found problems. Fix them before you continue:" + $r)}'

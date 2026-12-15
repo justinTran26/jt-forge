@@ -39,7 +39,7 @@ budget() { # budget <max> <file>...
     [ -f "$f" ] || continue
     n=$(wc -l <"$f" | tr -d ' ')
     if [ "$n" -gt "$max" ]; then
-      echo "WARN rule-budget: $f has $n lines (budget $max). Merge or remove a rule."
+      echo "WARN rule-budget: $f has $n lines (budget $max). Merge or remove a rule, or move it to a module-* skill (one in, one out)."
       over=$((over + 1))
     fi
   done

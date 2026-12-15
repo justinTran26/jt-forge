@@ -46,15 +46,32 @@ tool_file() {
        | ($t.file_path // $t.path // $t.target_file // .file_path // empty)'
 }
 
-# log_event <top> <hook> <text>: note a problem that a hook caught. The stop hook reads
-# these notes for the compound step. The file is in the git folder, so it is never committed.
+# log_event <top> <hook> <summary> [detail]: note a problem that a hook caught. The stop hook reads
+# the events file (last 20 lines) and asks for the compound step. The history file keeps "hook: summary"
+# across sessions (last 200 lines), so a repeat is marked: the ratchet proposes rules only for repeats.
 log_event() {
-  local gd f
+  local gd f h key n line
   gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 0
   f="$gd/jt-forge-events"
-  printf '%s %s: %s\n' "$(date +%H:%M)" "$2" "$(printf '%s' "$3" | tr '\n' ' ' | cut -c1-200)" >>"$f" 2>/dev/null || return 0
-  if [ "$(wc -l <"$f" | tr -d ' ')" -gt 20 ]; then
-    tail -n 20 "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+  h="$gd/jt-forge-history"
+  key="$2: $(printf '%s' "$3" | tr '
+' ' ' | cut -c1-120)"
+  n=$(grep -cxF -- "$key" "$h" 2>/dev/null || true)
+  line="$key"
+  [ -z "${4:-}" ] || line="$line | $(printf '%s' "$4" | tr '
+' ' ' | cut -c1-160)"
+  [ "${n:-0}" -eq 0 ] || line="$line (repeat: seen $n time(s) before)"
+  printf '%s %s
+' "$(date +%H:%M)" "$line" >>"$f" 2>/dev/null || return 0
+  printf '%s
+' "$key" >>"$h" 2>/dev/null || true
+  cap_lines "$f" 20
+  cap_lines "$h" 200
+}
+cap_lines() { # cap_lines <file> <max>: keep the last <max> lines.
+  [ -f "$1" ] || return 0
+  if [ "$(wc -l <"$1" | tr -d ' ')" -gt "$2" ]; then
+    tail -n "$2" "$1" >"$1.tmp" && mv "$1.tmp" "$1"
   fi
 }
 events_file() { local gd; gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) && printf '%s/jt-forge-events' "$gd"; }

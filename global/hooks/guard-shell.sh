@@ -22,7 +22,7 @@ reply() { # reply <permission> <user message> <agent message>
   exit 0
 }
 deny() {
-  [ -z "$top" ] || log_event "$top" guard-shell "$1 Command: $cmd"
+  [ -z "$top" ] || log_event "$top" guard-shell "$1" "Command: $cmd"
   reply deny "$1" "$2"
 }
 ask() { reply ask "$1" "Wait for the user to approve. Do not retry in another form."; }
