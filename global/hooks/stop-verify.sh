@@ -7,6 +7,7 @@
 # Output (stdout JSON): {"followup_message": "..."}  (empty object = no follow-up)
 # Source: https://docs.grok.com/build/agents-window/hooks (stop). The loop limit is set
 # per script with "loop_limit" in hooks.json.
+# 2b. If remember-detect.sh saved a rule the user declared, ask for the remember skill.
 # 3. If the hooks caught problems (see log_event in _lib.sh), ask once for rule proposals
 #    (the compound skill). The agent only proposes. The user approves.
 # Policy in .cursor/harness.env: COMMIT_NUDGE=0 turns off step 2. COMPOUND_NUDGE=0 turns off step 3.
@@ -25,15 +26,25 @@ top=$(project_dir)
 git -C "$top" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo '{}'; exit 0; }
 cd "$top" || { echo '{}'; exit 0; }
 
-if dirty .; then
-  if [ -x ./scripts/verify ]; then
-    if ! out=$(./scripts/verify 2>&1); then
-      tail_out=$(printf '%s\n' "$out" | tail -n 40)
-      jq -n --arg m "scripts/verify failed. Fix the errors. Then run it again.
+if dirty . && [ -x ./scripts/verify ]; then
+  if ! out=$(./scripts/verify 2>&1); then
+    tail_out=$(printf '%s\n' "$out" | tail -n 40)
+    jq -n --arg m "scripts/verify failed. Fix the errors. Then run it again.
 $tail_out" '{followup_message: $m}'
-      exit 0
-    fi
+    exit 0
   fi
+fi
+
+# Remember step: the user declared a lasting rule (saved by remember-detect.sh).
+pend=$(pending_rules_file .)
+if [ -s "$pend" ]; then
+  said=$(head -n 3 "$pend")
+  rm -f "$pend"
+  jq -n --arg s "$said" '{followup_message: ("You said a lasting rule:\n" + $s + "\nUse the remember skill. Write it as one rule, pick the scope, research it, and check for conflicts. Show me the PR text before you run propose-rule.sh. Do not edit rule files in place.")}'
+  exit 0
+fi
+
+if dirty .; then
   nudge=$(env_get .cursor/harness.env COMMIT_NUDGE 1)
   if [ "$nudge" = "1" ] && [ "$loop_count" = "0" ] && [ -f .cursor/owner.env ] && ! is_protected_branch .; then
     branch=$(current_branch .)

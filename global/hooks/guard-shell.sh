@@ -138,6 +138,9 @@ if [[ "$cmd" =~ $rm_re ]]; then
 fi
 
 # 8. Ask before anything that leaves the machine or destroys work.
+if has 'propose-rule\.sh' && ! has '(^|[[:space:]])(--dry-run|--no-push|-h|--help)([[:space:]]|$)'; then
+  ask "Agent wants to open a rule PR in jt-forge (new rule/* branch, push, gh pr create). Read the PR text first. Approve?"
+fi
 if has 'git[[:space:]]+push' || has 'gh[[:space:]]+pr[[:space:]]+create'; then
   ask "Agent wants to push or open a pull request. Approve?"
 fi
