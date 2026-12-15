@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Lean template AGENTS.md: fast check, targeted test, full gate, core protocol, hard invariants, module list, one in, one out.
+- Topic module skills with [SENSOR] and [GUIDE] tags: performance, architecture, typing, readability, ui, git-review.
+- Conventional Commits: commitlint.config.mjs, pre-commit commit-msg hook, CI job (template and jt-forge).
+- PR contract (Why, What changed, Verification proof, Risk and rollback) in the PR template and rule PRs. propose-rule.sh titles are Conventional Commits.
+- Review gate: new read-only diff-reviewer subagent. pr-ready stops on a CRITICAL finding.
+- Ratchet: hooks log a key and a detail; a history file marks repeats; compound proposes rules only for repeats. New prune-rules skill. rule-budget hint.
+- Lint invariants in the size checks: max-depth 3, 70 lines per function, no-empty, no-await-in-loop, typescript-eslint no-explicit-any, no-non-null-assertion, ban-ts-comment; ruff ANN401, PGH003, E722, S110, PLR0915.
+- New tests: test-playbook.
+
 ## 0.4.0 (unreleased)
 
 - Self-improving rule loop: remember-detect hook (beforeSubmitPrompt, never blocks), stop hook nudge, remember skill, scripts/propose-rule.sh (rule/* branch, owner commit, push, gh pr create), scripts/rule-pr-template.md.
