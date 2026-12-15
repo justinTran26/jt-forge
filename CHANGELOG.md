@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Self-improving rule loop: remember-detect hook (beforeSubmitPrompt, never blocks), stop hook nudge, remember skill, scripts/propose-rule.sh (rule/* branch, owner commit, push, gh pr create), scripts/rule-pr-template.md.
+- The guard asks before propose-rule.sh runs (it pushes). Dry runs need no approval.
+- The compound skill can open its proposals with propose-rule.sh.
+- New scripts/sync-global.sh (pull main, install again; --dry-run) and scripts/rule-budget.sh (also in harness-check).
+- New tests: test-remember.
+
 ## 0.3.0 (unreleased)
 
 - New hooks: tdd-guard (preToolUse, opt-in), quality-on-edit (postToolUse, local lint and format per file, time limit).
