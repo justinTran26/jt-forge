@@ -41,7 +41,7 @@ present() {
 
 managed .cursor/hooks.json "$root/template/.cursor/hooks.json"
 managed .cursor/hooks/guard-shell.sh "$root/global/hooks/guard-shell.sh"
-for h in stop-verify guard-read pre-compact-wip session-start tdd-guard quality-on-edit _lib; do
+for h in stop-verify guard-read pre-compact-wip session-start tdd-guard quality-on-edit remember-detect _lib; do
   managed ".cursor/hooks/$h.sh" "$root/global/hooks/$h.sh"
 done
 managed scripts/trash "$root/global/bin/trash"
@@ -78,7 +78,7 @@ fi
 if [ -f "$target/.github/CODEOWNERS" ] && grep -q '@OWNER_GITHUB' "$target/.github/CODEOWNERS"; then
   warn "CODEOWNERS still has the @OWNER_GITHUB placeholder"
 fi
-for f in .cursor/hooks/guard-shell.sh .cursor/hooks/guard-read.sh .cursor/hooks/stop-verify.sh .cursor/hooks/pre-compact-wip.sh .cursor/hooks/session-start.sh .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh scripts/verify scripts/check-author.sh scripts/trash; do
+for f in .cursor/hooks/guard-shell.sh .cursor/hooks/guard-read.sh .cursor/hooks/stop-verify.sh .cursor/hooks/pre-compact-wip.sh .cursor/hooks/session-start.sh .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh .cursor/hooks/remember-detect.sh scripts/verify scripts/check-author.sh scripts/trash; do
   [ ! -f "$target/$f" ] || [ -x "$target/$f" ] || warn "$f is not executable"
 done
 if [ -f "$target/.cursor/owner.env" ]; then
@@ -87,6 +87,11 @@ if [ -f "$target/.cursor/owner.env" ]; then
   [ -n "$OWNER_EMAIL" ] || warn "OWNER_EMAIL is empty in .cursor/owner.env"
   [ -z "$OWNER_EMAIL" ] || [ "$cfg" = "$OWNER_EMAIL" ] || warn "git user.email ('$cfg') is not the repo owner ('$OWNER_EMAIL')"
 fi
+
+# Rule size budget (scripts/rule-budget.sh). Long rule files cost context.
+while IFS= read -r line; do
+  case "$line" in "WARN rule-budget: "*) warn "${line#WARN rule-budget: }" ;; esac
+done < <("$root/scripts/rule-budget.sh" "$target" 2>/dev/null || true)
 
 echo ""
 echo "harness-check: $bad problem(s), $warns warning(s)"
