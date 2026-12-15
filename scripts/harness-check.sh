@@ -47,13 +47,14 @@ done
 managed scripts/trash "$root/global/bin/trash"
 managed scripts/file-length.sh "$root/template/scripts/file-length.sh"
 managed .cursor/agents/plan-reviewer.md "$root/global/agents/plan-reviewer.md"
+managed .cursor/agents/diff-reviewer.md "$root/global/agents/diff-reviewer.md"
 managed .cursor/rules/10-coding-principles.mdc "$root/template/.cursor/rules/10-coding-principles.mdc"
 managed scripts/check-author.sh "$root/template/scripts/check-author.sh"
 managed scripts/verify "$root/template/scripts/verify"
 managed .cursor/rules/00-core.mdc "$root/template/.cursor/rules/00-core.mdc"
 managed .cursor/rules/security.mdc "$root/template/.cursor/rules/security.mdc"
 
-for f in AGENTS.md .cursorignore .gitleaks.toml .pre-commit-config.yaml SECURITY.md \
+for f in AGENTS.md .cursorignore .gitleaks.toml .pre-commit-config.yaml commitlint.config.mjs SECURITY.md \
   .cursor/harness.env .cursor/permissions.json .cursor/sandbox.json .cursor/environment.json .cursor/owner.env \
   .github/workflows/ci.yml .github/dependabot.yml .github/CODEOWNERS .github/pull_request_template.md; do
   present "$f"
