@@ -10,5 +10,6 @@
 - Research the official docs before you change code. Cite the source URL.
 - Ask me before big decisions (architecture, scope, library or service choice, repo moves). Before a task that touches more than about 5 files, write a short plan and wait for my OK.
 - Ask me before you start many agents at once.
+- When I state a lasting rule ("from now on", "always", "never"), use the remember skill. Never edit rule files in place.
 - Run the repo verify command before you say that work is done. Show the real output.
 - Write replies in ASD-STE100 Simplified Technical English: short sentences, active voice, one instruction per sentence.

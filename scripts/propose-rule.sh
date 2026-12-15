@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Open a pull request to jt-forge that adds or changes one rule. Never commits to main. Never merges.
+#
+# Usage: scripts/propose-rule.sh --scope SCOPE --rule TEXT --body-file FILE [options]
+#        scripts/propose-rule.sh --patch FILE --title TEXT --body-file FILE [options]
+#   --scope      where the rule line goes: global, template, stack:expo-rn, or stack:fastapi
+#   --rule       the rule as one line. It is added as "- TEXT" to the file of the scope.
+#   --remove     an exact line to remove in the same PR (merge or drop a stale rule). Can repeat.
+#   --patch      a unified diff (relative to the jt-forge root) to apply. Use it for compound proposals.
+#   --title      PR title. Default: "Rule: TEXT".
+#   --slug       branch name part. Default: made from the title. The branch is rule/<slug>.
+#   --body-file  PR text. It must have the sections of scripts/rule-pr-template.md.
+#   --dry-run    show the change and the PR text. Change nothing.
+#   --no-push    commit on the new branch. Do not push. Do not open a PR.
+#
+# The jt-forge clone: $JT_FORGE_DIR, else ~/jt-forge, else ~/code/jt-forge.
+# The commit uses the owner identity in .cursor/owner.env of the clone.
+# The guard hook asks the user before this script runs (push and gh pr create).
+# The PR is public: the script stops if the text has a local path, an email, or a token.
+set -euo pipefail
+
+scope="" rule="" patch="" title="" slug="" body="" dry=0 nopush=0
+removes=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --scope) scope="$2"; shift ;;
+    --rule) rule="$2"; shift ;;
+    --remove) removes+=("$2"); shift ;;
+    --patch) patch="$2"; shift ;;
+    --title) title="$2"; shift ;;
+    --slug) slug="$2"; shift ;;
+    --body-file) body="$2"; shift ;;
+    --dry-run) dry=1 ;;
+    --no-push) nopush=1 ;;
+    -h | --help)
+      sed -n '2,21p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+die() { echo "propose-rule: $*" >&2; exit 1; }
+
+# ---- Inputs ----
+[ -n "$rule" ] || [ -n "$patch" ] || die "give --rule or --patch. Use --help."
+[ -n "$body" ] && [ -f "$body" ] || die "give --body-file with the PR text (see scripts/rule-pr-template.md)."
+[ -z "$patch" ] || [ -f "$patch" ] || die "patch file not found: $patch"
+case "$rule" in *$'\n'*) die "the rule must be one line." ;; esac
+[ "${#rule}" -le 200 ] || die "the rule is longer than 200 characters. Make it shorter."
+[ -n "$rule" ] || [ -n "$title" ] || die "give --title with --patch."
+[ -n "$title" ] || title="Rule: $rule"
+title=$(printf '%s' "$title" | cut -c1-72)
+abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$(pwd)" "$(basename "$1")"); }
+body=$(abs "$body")
+[ -z "$patch" ] || patch=$(abs "$patch")
+
+for s in Rule Scope Research Criticism Conflicts Recommendation; do
+  grep -q "^## $s" "$body" || die "the PR text has no '## $s' section (see scripts/rule-pr-template.md)."
+done
+
+# The PR is public. Stop on local paths, personal emails, and tokens.
+private_check() { # private_check <label> <file>
+  local hits
+  hits=$(grep -nE '/Users/[^[:space:]]|/home/[A-Za-z0-9_]|/workspace/|[A-Za-z]:\\Users\\|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-|-----BEGIN' "$2" || true)
+  hits="$hits$(grep -noE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "$2" | grep -vE '@users\.noreply\.github\.com$|@example\.(com|org)$' || true)"
+  [ -z "$hits" ] || die "$1 has private data (local path, email, or token). Remove it. Lines: $(printf '%s' "$hits" | cut -d: -f1 | sort -u | tr '\n' ' ')"
+  if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks stdin --no-banner --redact <"$2" >/dev/null 2>&1 || die "gitleaks found a secret in $1."
+  fi
+}
+tmpd=$(mktemp -d)
+trap 'rm -rf "$tmpd"' EXIT
+{ printf '%s\n' "$rule" "$title"; for r in "${removes[@]+"${removes[@]}"}"; do printf '%s\n' "$r"; done; } >"$tmpd/text"
+private_check "the PR text" "$body"
+private_check "the rule" "$tmpd/text"
+[ -z "$patch" ] || private_check "the patch" "$patch"
+
+[ -n "$slug" ] || slug="$title"
+slug=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]' | sed -e 's/^rule:[[:space:]]*//' -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-40 | sed 's/-$//')
+[ -n "$slug" ] || die "could not make a branch name. Give --slug."
+branch="rule/$slug"
+
+# ---- The jt-forge clone ----
+dir="${JT_FORGE_DIR:-}"
+if [ -z "$dir" ]; then
+  for d in "$HOME/jt-forge" "$HOME/code/jt-forge"; do
+    if [ -d "$d" ]; then dir="$d"; break; fi
+  done
+fi
+[ -n "$dir" ] && [ -f "$dir/global/user-rules.md" ] && [ -f "$dir/scripts/propose-rule.sh" ] ||
+  die "no jt-forge clone found. Set JT_FORGE_DIR, or clone it to ~/jt-forge: git clone https://github.com/justinTran26/jt-forge ~/jt-forge"
+cd "$dir"
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$dir is not a git repo."
+[ -z "$(git status --porcelain)" ] || die "the jt-forge clone has uncommitted changes. Commit or stash them first."
+
+envval() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" .cursor/owner.env 2>/dev/null | head -n 1; }
+owner_name=$(envval OWNER_NAME)
+owner_email=$(envval OWNER_EMAIL)
+[ -n "$owner_name" ] && [ -n "$owner_email" ] || die "no OWNER_NAME and OWNER_EMAIL in .cursor/owner.env of the clone."
+
+target=""
+if [ -n "$rule" ]; then
+  case "$scope" in
+    global) target="global/user-rules.md" ;;
+    template) target="template/.cursor/rules/00-core.mdc" ;;
+    stack:*)
+      s="${scope#stack:}"
+      [ -d "stacks/$s/rules" ] || die "unknown stack: $s"
+      target=$(find "stacks/$s/rules" -name '*.mdc' | sort | head -n 1)
+      [ -n "$target" ] || die "stack $s has no rule file."
+      ;;
+    *) die "give --scope: global, template, stack:expo-rn, or stack:fastapi." ;;
+  esac
+fi
+
+# apply_change <root>: change the files under <root>.
+apply_change() {
+  local root="$1" r
+  if [ -n "$patch" ]; then
+    git -C "$root" apply --check "$patch" 2>/dev/null || die "the patch does not apply to main."
+    git -C "$root" apply "$patch"
+  fi
+  if [ -n "$rule" ]; then
+    ! grep -qxF -- "- $rule" "$root/$target" || die "the rule is already in $target."
+    for r in "${removes[@]+"${removes[@]}"}"; do
+      grep -qxF -- "$r" "$root/$target" || die "line to remove not found in $target: $r"
+      awk -v line="$r" '$0 != line' "$root/$target" >"$root/$target.tmp"
+      mv "$root/$target.tmp" "$root/$target"
+    done
+    printf -- '- %s\n' "$rule" >>"$root/$target"
+  fi
+}
+
+bt='`'
+compose_body() {
+  cat "$body"
+  echo ""
+  echo "---"
+  printf 'Branch: %s%s%s. Target: %s%s%s.\n' "$bt" "$branch" "$bt" "$bt" "${target:-patch}" "$bt"
+  printf 'Opened by %sscripts/propose-rule.sh%s (remember or compound skill). The owner reviews and merges. After the merge, run %sscripts/sync-global.sh%s to install the rule.\n' "$bt" "$bt" "$bt" "$bt"
+}
+
+# ---- Dry run: work on a temporary copy of main ----
+if [ "$dry" -eq 1 ]; then
+  git fetch -q origin main 2>/dev/null || echo "WARNING: git fetch failed. Using the local origin/main."
+  git worktree add -q --detach "$tmpd/wt" origin/main
+  apply_change "$tmpd/wt"
+  echo "== Branch: $branch"
+  echo "== Title:  $title"
+  echo "== Change:"
+  git -C "$tmpd/wt" diff
+  echo "== PR text:"
+  compose_body
+  git worktree remove --force "$tmpd/wt"
+  echo "propose-rule: dry run. Nothing changed."
+  exit 0
+fi
+
+# ---- Real run ----
+git fetch -q origin main || die "git fetch origin main failed."
+! git show-ref --verify --quiet "refs/heads/$branch" || die "branch $branch exists. Give another --slug."
+! git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 || die "branch $branch exists on origin. Give another --slug."
+start=$(git rev-parse --abbrev-ref HEAD)
+cleanup() {
+  git checkout -q -- . 2>/dev/null || true
+  git switch -q "$start" 2>/dev/null || true
+  git branch -q -D "$branch" 2>/dev/null || true
+}
+git switch -q -c "$branch" origin/main
+trap 'cleanup; rm -rf "$tmpd"' EXIT
+apply_change .
+[ ! -x scripts/rule-budget.sh ] || scripts/rule-budget.sh . || true
+git add -A
+git -c user.name="$owner_name" -c user.email="$owner_email" commit -q -m "$title"
+trap 'rm -rf "$tmpd"' EXIT
+
+if [ "$nopush" -eq 1 ]; then
+  git switch -q "$start"
+  echo "propose-rule: committed on $branch. Not pushed (--no-push)."
+  exit 0
+fi
+compose_body >"$tmpd/body.md"
+git push -q -u origin "$branch"
+url=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$tmpd/body.md")
+git switch -q "$start"
+echo "propose-rule: opened $url"
+echo "Review and merge it on GitHub. Then run: scripts/sync-global.sh"
