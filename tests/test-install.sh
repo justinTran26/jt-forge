@@ -8,7 +8,18 @@ root="$here/.."
 . "$here/lib.sh"
 inst="$root/scripts/install-global.sh"
 
-snap() { (cd "$1" && find . -type f -exec sha256sum {} + 2>/dev/null | sort | sha256sum | cut -d' ' -f1); }
+hash256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+snap() {
+  (
+    cd "$1" || return 1
+    while IFS= read -r f; do
+      printf '%s  %s\n' "$(hash256 "$f")" "$f"
+    done < <(find . -type f | LC_ALL=C sort)
+  ) | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
 
 # ----- Case A: user already has hooks.json and mcp.json -----
 fh=$(mktemp -d)
@@ -17,8 +28,8 @@ fh2=""
 mkdir -p "$fh/.cursor"
 echo '{"version":1,"hooks":{}}' >"$fh/.cursor/hooks.json"
 echo '{"mcpServers":{"mine":{"url":"https://example.com/mcp"}}}' >"$fh/.cursor/mcp.json"
-orig_hooks=$(sha256sum "$fh/.cursor/hooks.json" | cut -d' ' -f1)
-orig_mcp=$(sha256sum "$fh/.cursor/mcp.json" | cut -d' ' -f1)
+orig_hooks=$(hash256 "$fh/.cursor/hooks.json")
+orig_mcp=$(hash256 "$fh/.cursor/mcp.json")
 before=$(snap "$fh")
 
 HOME="$fh" "$inst" --dry-run >"$fh.dry.log" 2>&1
@@ -28,8 +39,8 @@ check "dry-run mentions update hooks.json" "1" "$(grep -c 'update   hooks.json' 
 
 HOME="$fh" "$inst" >"$fh.run1.log" 2>&1
 check "install exit 0" "0" "$?"
-check "hooks.json replaced" "no" "$([ "$(sha256sum "$fh/.cursor/hooks.json" | cut -d' ' -f1)" = "$orig_hooks" ] && echo yes || echo no)"
-check "mcp.json untouched" "$orig_mcp" "$(sha256sum "$fh/.cursor/mcp.json" | cut -d' ' -f1)"
+check "hooks.json replaced" "no" "$([ "$(hash256 "$fh/.cursor/hooks.json")" = "$orig_hooks" ] && echo yes || echo no)"
+check "mcp.json untouched" "$orig_mcp" "$(hash256 "$fh/.cursor/mcp.json")"
 check "guard hook installed + executable" "yes" "$([ -x "$fh/.cursor/hooks/guard-shell.sh" ] && echo yes || echo no)"
 check "skills installed" "yes" "$([ -f "$fh/.cursor/skills/verify/SKILL.md" ] && echo yes || echo no)"
 check "user-rules.md not installed" "no" "$([ -e "$fh/.cursor/user-rules.md" ] && echo yes || echo no)"
@@ -46,8 +57,8 @@ check "uninstall dry-run changes nothing" "$after1" "$(snap "$fh")"
 
 HOME="$fh" "$inst" --uninstall >"$fh.un.log" 2>&1
 check "uninstall exit 0" "0" "$?"
-check "hooks.json restored" "$orig_hooks" "$(sha256sum "$fh/.cursor/hooks.json" | cut -d' ' -f1)"
-check "mcp.json still untouched" "$orig_mcp" "$(sha256sum "$fh/.cursor/mcp.json" | cut -d' ' -f1)"
+check "hooks.json restored" "$orig_hooks" "$(hash256 "$fh/.cursor/hooks.json")"
+check "mcp.json still untouched" "$orig_mcp" "$(hash256 "$fh/.cursor/mcp.json")"
 check "guard hook removed" "no" "$([ -e "$fh/.cursor/hooks/guard-shell.sh" ] && echo yes || echo no)"
 check "empty hooks dir removed" "no" "$([ -d "$fh/.cursor/hooks" ] && echo yes || echo no)"
 check "skills removed" "no" "$([ -d "$fh/.cursor/skills" ] && echo yes || echo no)"

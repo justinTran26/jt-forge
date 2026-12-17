@@ -18,7 +18,23 @@ project_dir() {
   [ -n "$d" ] || d=$(jqr '.workspace_roots[0] // empty')
   [ -n "$d" ] || d=$(jqr '.cwd // empty')
   { [ -n "$d" ] && [ -d "$d" ]; } || d="$PWD"
-  git -C "$d" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$d"
+  git -C "$d" rev-parse --show-toplevel 2>/dev/null || canon_path "$d"
+}
+
+# canon_path <path>: resolve symlinks in the deepest existing ancestor directory.
+# Keeps paths consistent with git --show-toplevel on macOS (/var -> /private/var).
+canon_path() {
+  local p="$1" tail="" dir
+  while [ ! -d "$p" ]; do
+    dir=$(dirname "$p")
+    [ "$dir" != "$p" ] || break
+    tail="/$(basename "$p")$tail"
+    p="$dir"
+  done
+  if [ -d "$p" ]; then
+    p=$(cd "$p" 2>/dev/null && pwd -P) || p="$1"
+  fi
+  printf '%s%s' "$p" "$tail"
 }
 
 # env_get <file> <KEY> [default]: read KEY=VALUE from a plain file.
