@@ -86,6 +86,16 @@ EOF
   check "eslint invariants: no typescript-eslint -> exit 0" 0 "$rc"
   check "eslint invariants: no typescript-eslint -> core rules still run" yes "$(printf '%s' "$out" | grep -q no-empty && echo yes || echo no)"
   check "eslint invariants: no typescript-eslint -> no plugin error" no "$(printf '%s' "$out" | grep -qi 'could not find plugin' && echo yes || echo no)"
+  k="$tmp/k"
+  mkrepo "$k"
+  mkdir -p "$k/apps/mobile/src"
+  cp -R "$nt/node_modules" "$k/apps/mobile/node_modules"
+  printf 'import tseslint from "typescript-eslint";\nexport default [{ ignores: ["a-ignored.ts"] }, ...tseslint.configs.recommended];\n' >"$k/apps/mobile/eslint.config.mjs"
+  printf 'export const x: any = 1;\n' >"$k/apps/mobile/a-ignored.ts"
+  printf 'declare module "x";\n' >"$k/apps/mobile/expo-env.d.ts"
+  printf 'export const y: any = 2;\n' >"$k/apps/mobile/src/ok.ts"
+  out=$(cd "$k" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" 2>&1)
+  check "eslint invariants: ignored first ts file still checks src" yes "$(printf '%s' "$out" | grep -qF '@typescript-eslint/no-explicit-any' && echo yes || echo no)"
   echo SIZE_STRICT=1 >"$e/.cursor/harness.env"
   check "eslint size: SIZE_STRICT=1 -> exit 1" 1 "$(cd "$e" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" >/dev/null 2>&1; echo $?)"
 else

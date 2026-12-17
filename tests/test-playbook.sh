@@ -66,6 +66,8 @@ check "prune-rules: manual only" true "$(fm "$pr" disable-model-invocation)"
 for s in 'Model patch' 'Environment fact' 'House decision'; do
   check "prune-rules: has bucket '$s'" yes "$(yn grep -q "$s" "$pr")"
 done
+check "prune-rules: references rule-pr-template.md" yes "$(yn grep -q 'rule-pr-template.md' "$pr")"
+check "prune-rules: passes --body-file" yes "$(yn grep -q -- '--body-file' "$pr")"
 check "compound: ratchet (twice)" yes "$(yn grep -q 'happened twice' "$root/global/skills/compound/SKILL.md")"
 check "compound: one in, one out" yes "$(yn grep -q 'One in, one out' "$root/global/skills/compound/SKILL.md")"
 check "remember: one in, one out" yes "$(yn grep -q 'One in, one out' "$root/global/skills/remember/SKILL.md")"

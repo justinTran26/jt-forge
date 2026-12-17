@@ -17,13 +17,14 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 allow() { echo '{"permission":"allow"}'; exit 0; }
 read_input
-top=$(project_dir)
+top=$(canon_path "$(project_dir)")
 git -C "$top" rev-parse --is-inside-work-tree >/dev/null 2>&1 || allow
 [ "$(env_get "$top/.cursor/harness.env" TDD_GUARD 0)" = "1" ] || allow
 
 file=$(tool_file)
 [ -n "$file" ] || allow
 case "$file" in /*) ;; *) file="$top/$file" ;; esac
+file=$(canon_path "$file")
 rel="${file#"$top"/}"
 
 test_re='(^|/)(__tests__|tests?)/|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|_test\.py$|(^|/)conftest\.py$'

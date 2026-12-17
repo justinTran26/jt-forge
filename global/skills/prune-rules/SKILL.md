@@ -15,7 +15,7 @@ Goal: fewer, better rules. Rules that a model follows by default only cost conte
 3. For each rule that a tool checks ([SENSOR]), keep the check. Delete the text only if the check message tells the agent how to fix the problem.
 4. Move rules that only some tasks need from AGENTS.md or a rule file into a `module-*` skill.
 5. Show a table: rule, bucket, action, reason. Then show one unified diff.
-6. Wait for the user. Open the approved part with `scripts/propose-rule.sh --patch FILE --title "docs(rules): prune after model upgrade"`. Show the PR text first. Never edit rule files in place.
-7. Run `scripts/rule-budget.sh` and put its output in the PR text.
+6. Copy `scripts/rule-pr-template.md`, fill every required heading (Why, What changed, Verification proof with Research and Criticism, Risk and rollback), and run `scripts/rule-budget.sh` into `## Verification proof`.
+7. Wait for the user. Show the PR text first, then open the approved part with `scripts/propose-rule.sh --patch FILE --title "docs(rules): prune after model upgrade" --body-file <file>`. Never edit rule files in place.
 
 Background: context files with needless rules raise cost and do not raise success (Gloaguen et al., ETH Zurich SRI Lab, 2026), https://www.sri.inf.ethz.ch/publications/gloaguen2026agentsmd.

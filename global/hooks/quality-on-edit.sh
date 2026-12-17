@@ -18,7 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 none() { echo '{}'; exit 0; }
 read_input
-top=$(project_dir)
+top=$(canon_path "$(project_dir)")
 pol() { env_get "$top/.cursor/harness.env" "$1" "$2"; }
 [ "$(pol QUALITY_ON_EDIT 1)" = "1" ] || none
 limit=$(pol QUALITY_TIMEOUT 15)
@@ -27,6 +27,7 @@ typecheck=$(pol QUALITY_TYPECHECK 0)
 file=$(tool_file)
 [ -n "$file" ] || none
 case "$file" in /*) ;; *) file="$top/$file" ;; esac
+file=$(canon_path "$file")
 [ -f "$file" ] || none
 case "$file" in "$top"/*) ;; *) none ;; esac
 case "$file" in */node_modules/* | */.venv/* | */dist/* | */build/*) none ;; esac

@@ -56,12 +56,13 @@ case "$rule" in *$'\n'*) die "the rule must be one line." ;; esac
 if [ -z "$title" ]; then
   # Conventional Commit subject: no capital first letter (unless an acronym), no full stop at the end.
   subj="${rule%.}"
-  case "${subj:1:1}" in [a-z]) subj="$(printf '%s' "${subj:0:1}" | tr '[:upper:]' '[:lower:]')${subj:1}" ;; esac
+  case "${subj:1:1}" in [a-z\ ]) subj="$(printf '%s' "${subj:0:1}" | tr '[:upper:]' '[:lower:]')${subj:1}" ;; esac
   title="docs(rules): $subj"
 fi
 title=$(printf '%s' "$title" | cut -c1-72)
-printf '%s' "$title" | grep -qE '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._-]+\))?!?: [^[:space:]]' ||
+if ! grep -qE '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._-]+\))?!?: [^[:space:]]' <<<"$title"; then
   die "the title must be a Conventional Commit, for example 'docs(rules): use named exports'. Got: $title"
+fi
 abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$(pwd)" "$(basename "$1")"); }
 body=$(abs "$body")
 [ -z "$patch" ] || patch=$(abs "$patch")
@@ -80,9 +81,13 @@ EOF
 
 # The PR is public. Stop on local paths, personal emails, and tokens.
 private_check() { # private_check <label> <file>
-  local hits
+  local hits h scrubbed
   hits=$(grep -nE '/Users/[^[:space:]]|/home/[A-Za-z0-9_]|/workspace/|[A-Za-z]:\\Users\\|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-|-----BEGIN' "$2" || true)
-  hits="$hits$(grep -noE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "$2" | grep -vE '@users\.noreply\.github\.com$|@example\.(com|org)$' || true)"
+  scrubbed=$(sed -E 's#(~|\$\{?HOME\}?)/(\.cursor|jt-forge|code/jt-forge)([[:space:]/.,;:)"'"'"'`]|$)#\3#g' "$2")
+  h=$(printf '%s\n' "$scrubbed" | grep -nE '(^|[[:space:]"'"'"'(=`])(~|\$\{?HOME\}?)/' || true)
+  [ -z "$h" ] || hits="${hits}${hits:+$'\n'}${h}"
+  h=$(grep -noE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "$2" | grep -vE '@users\.noreply\.github\.com$|@example\.(com|org)$' || true)
+  [ -z "$h" ] || hits="${hits}${hits:+$'\n'}${h}"
   [ -z "$hits" ] || die "$1 has private data (local path, email, or token). Remove it. Lines: $(printf '%s' "$hits" | cut -d: -f1 | sort -u | tr '\n' ' ')"
   if command -v gitleaks >/dev/null 2>&1; then
     gitleaks stdin --no-banner --redact <"$2" >/dev/null 2>&1 || die "gitleaks found a secret in $1."
@@ -95,22 +100,28 @@ private_check "the PR text" "$body"
 private_check "the rule" "$tmpd/text"
 [ -z "$patch" ] || private_check "the patch" "$patch"
 
-[ -n "$slug" ] || slug="$title"
-slug=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]' | sed -e 's/^rule:[[:space:]]*//' -e 's/^[a-z]\{1,\}\(([^)]*)\)\{0,1\}!\{0,1\}:[[:space:]]*//' -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-40 | sed 's/-$//')
+if [ -z "$slug" ]; then
+  slug=$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | sed -e 's/^rule:[[:space:]]*//' -e 's/^[a-z]\{1,\}\(([^)]*)\)\{0,1\}!\{0,1\}:[[:space:]]*//')
+fi
+slug=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-40 | sed 's/-$//')
 [ -n "$slug" ] || die "could not make a branch name. Give --slug."
 branch="rule/$slug"
 
 # ---- The jt-forge clone ----
+is_clone() {
+  [ -d "$1" ] && [ -f "$1/global/user-rules.md" ] && [ -f "$1/scripts/propose-rule.sh" ] &&
+    git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
+}
 dir="${JT_FORGE_DIR:-}"
 if [ -z "$dir" ]; then
   for d in "$HOME/jt-forge" "$HOME/code/jt-forge"; do
-    if [ -d "$d" ]; then dir="$d"; break; fi
+    if is_clone "$d"; then dir="$d"; break; fi
   done
 fi
-[ -n "$dir" ] && [ -f "$dir/global/user-rules.md" ] && [ -f "$dir/scripts/propose-rule.sh" ] ||
+if ! { [ -n "$dir" ] && is_clone "$dir"; }; then
   die "no jt-forge clone found. Set JT_FORGE_DIR, or clone it to ~/jt-forge: git clone https://github.com/justinTran26/jt-forge ~/jt-forge"
+fi
 cd "$dir"
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$dir is not a git repo."
 [ -z "$(git status --porcelain)" ] || die "the jt-forge clone has uncommitted changes. Commit or stash them first."
 
 envval() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" .cursor/owner.env 2>/dev/null | head -n 1; }
@@ -144,7 +155,7 @@ apply_change() {
     ! grep -qxF -- "- $rule" "$root/$target" || die "the rule is already in $target."
     for r in "${removes[@]+"${removes[@]}"}"; do
       grep -qxF -- "$r" "$root/$target" || die "line to remove not found in $target: $r"
-      awk -v line="$r" '$0 != line' "$root/$target" >"$root/$target.tmp"
+      LINE="$r" awk '$0 != ENVIRON["LINE"]' "$root/$target" >"$root/$target.tmp"
       mv "$root/$target.tmp" "$root/$target"
     done
     printf -- '- %s\n' "$rule" >>"$root/$target"
@@ -163,6 +174,7 @@ compose_body() {
 # ---- Dry run: work on a temporary copy of main ----
 if [ "$dry" -eq 1 ]; then
   git fetch -q origin main 2>/dev/null || echo "WARNING: git fetch failed. Using the local origin/main."
+  trap 'git worktree remove --force "$tmpd/wt" >/dev/null 2>&1 || true; rm -rf "$tmpd"' EXIT
   git worktree add -q --detach "$tmpd/wt" origin/main
   apply_change "$tmpd/wt"
   echo "== Branch: $branch"
@@ -181,10 +193,19 @@ git fetch -q origin main || die "git fetch origin main failed."
 ! git show-ref --verify --quiet "refs/heads/$branch" || die "branch $branch exists. Give another --slug."
 ! git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 || die "branch $branch exists on origin. Give another --slug."
 start=$(git rev-parse --abbrev-ref HEAD)
+committed=0
+published=0
 cleanup() {
-  git checkout -q -- . 2>/dev/null || true
-  git switch -q "$start" 2>/dev/null || true
-  git branch -q -D "$branch" 2>/dev/null || true
+  if [ "$published" -eq 0 ]; then
+    if [ "$committed" -eq 0 ]; then
+      git reset -q --hard 2>/dev/null || true
+      git clean -fdq 2>/dev/null || true
+    fi
+    git switch -q "$start" 2>/dev/null || true
+    if [ "$nopush" -eq 0 ] || [ "$committed" -eq 0 ]; then
+      git branch -q -D "$branch" 2>/dev/null || true
+    fi
+  fi
 }
 git switch -q -c "$branch" origin/main
 trap 'cleanup; rm -rf "$tmpd"' EXIT
@@ -192,10 +213,11 @@ apply_change .
 [ ! -x scripts/rule-budget.sh ] || scripts/rule-budget.sh . || true
 git add -A
 git -c user.name="$owner_name" -c user.email="$owner_email" commit -q -m "$title"
-trap 'rm -rf "$tmpd"' EXIT
+committed=1
 
 if [ "$nopush" -eq 1 ]; then
   git switch -q "$start"
+  published=1
   echo "propose-rule: committed on $branch. Not pushed (--no-push)."
   exit 0
 fi
@@ -203,5 +225,6 @@ compose_body >"$tmpd/body.md"
 git push -q -u origin "$branch"
 url=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$tmpd/body.md")
 git switch -q "$start"
+published=1
 echo "propose-rule: opened $url"
 echo "Review and merge it on GitHub. Then run: scripts/sync-global.sh"

@@ -89,6 +89,26 @@ check "stop: quotes the rule" yes "$(yes_no grep -q 'From now on, use pnpm.' <<<
 check "stop: asks to show the PR text first" yes "$(yes_no grep -q 'PR text before' <<<"$out")"
 check "stop: pending file cleared" no "$(yes_no [ -e "$pend" ])"
 check "stop: second stop -> none" none "$(stopr 1)"
+printf 'Rule 1.\nRule 2.\nRule 3.\nRule 4.\n' >"$pend"
+out=$(stopr 0)
+check "stop: quotes first 3 pending rules" yes "$(yes_no grep -q 'Rule 3.' <<<"$out")"
+check "stop: keeps 4th pending rule" yes "$(yes_no [ -s "$pend" ])"
+out=$(stopr 1)
+check "stop: next stop quotes 4th rule" yes "$(yes_no grep -q 'Rule 4.' <<<"$out")"
+check "stop: pending file cleared after 4th" no "$(yes_no [ -e "$pend" ])"
+out=$(printf '{"status":"completed","loop_count":0}' | HOME="$tmp/home" CURSOR_PROJECT_DIR="$tmp/plain" "$hooks/stop-verify.sh" | jq -r '.followup_message // "none"')
+check "stop: non-repo pending rule handled" yes "$(yes_no grep -q 'From now on, use pnpm.' <<<"$out")"
+check "stop: non-repo pending file cleared" no "$(yes_no [ -e "$tmp/home/.cursor/.jt-forge/remember-pending" ])"
+mkdir -p "$r/.cursor"
+printf 'OWNER_NAME="Tester"\nOWNER_EMAIL="tester@example.com"\n' >"$r/.cursor/owner.env"
+echo "uncommitted" >"$r/work.txt"
+det "From now on, use strict mode." >/dev/null
+out=$(stopr 0)
+check "stop: dirty repo + pending rule -> commit nudge first" yes "$(yes_no grep -q 'Commit them now' <<<"$out")"
+git -C "$r" add -A && git -C "$r" commit -q -m "work"
+out=$(stopr 1)
+check "stop: after commit -> remember nudge still runs" yes "$(yes_no grep -q 'use strict mode' <<<"$out")"
+rm -f "$r/.cursor/owner.env" "$pend"
 
 # ---------- guard: propose-rule.sh asks first ----------
 gd() { jq -n --arg c "$1" --arg d "$r" '{command:$c, cwd:$d}' | "$hooks/guard-shell.sh" | jq -r .permission; }
@@ -96,7 +116,12 @@ matcher=$(jq -r '.hooks.beforeShellExecution[0].matcher' "$root/global/hooks.jso
 check "guard: propose-rule.sh -> ask" ask "$(gd 'jt-forge/scripts/propose-rule.sh --scope global --rule "Use pnpm." --body-file /tmp/b.md')"
 check "guard: matcher fires for propose-rule.sh" yes "$(yes_no grep -Eq "$matcher" <<<'scripts/propose-rule.sh --scope global')"
 check "guard: propose-rule.sh --dry-run -> allow" allow "$(gd 'scripts/propose-rule.sh --dry-run --scope global --rule x --body-file b.md')"
+check "guard: propose-rule.sh --dry-run with && inside quotes -> allow" allow "$(gd 'scripts/propose-rule.sh --dry-run --scope global --rule "use && and --help" --body-file b.md')"
 check "guard: propose-rule.sh --help -> allow" allow "$(gd 'scripts/propose-rule.sh --help')"
+check "guard: --dry-run inside --rule -> ask" ask "$(gd 'scripts/propose-rule.sh --scope global --rule "Pass --dry-run first" --body-file b.md')"
+check "guard: --help inside --body-file -> ask" ask "$(gd 'scripts/propose-rule.sh --scope global --rule x --body-file --help')"
+check "guard: --dry-run in comment -> ask" ask "$(gd 'scripts/propose-rule.sh --scope global --rule x --body-file b.md # --dry-run')"
+check "guard: --dry-run in chained cmd -> ask" ask "$(gd 'echo --dry-run && scripts/propose-rule.sh --scope global --rule x --body-file b.md')"
 
 # ---------- propose-rule.sh ----------
 seed="$tmp/seed"
@@ -152,12 +177,18 @@ grep -v '^## Risk and rollback' "$body" >"$tmp/norisk.md"
 check "propose: missing PR contract heading -> exit 1" 1 "$(prc --scope global --rule x --body-file "$tmp/norisk.md")"
 check "propose: missing heading -> names it" yes "$(yes_no grep -q 'Risk and rollback' <<<"$(pr --scope global --rule x --body-file "$tmp/norisk.md")")"
 check "propose: non-conventional --title -> exit 1" 1 "$(prc --dry-run --scope global --rule "Use named exports." --title "Rule: use named exports" --body-file "$body")"
-for bad in "/Users/someone/project" "/home/someone/x" "/workspace/thing" "mail me: person@mail.test" "token ghp_abcdefghijklmnopqrstuvwxyz0123"; do
+check "propose: single-letter word lowercases subject" yes "$(yes_no grep -qF 'docs(rules): a short rule' <<<"$(pr --dry-run --scope global --rule "A short rule." --body-file "$body")")"
+check "propose: explicit --slug keeps prefix before colon" yes "$(yes_no grep -q '^== Branch: rule/fix-custom-slug$' <<<"$(pr --dry-run --scope global --rule "Use named exports." --slug "fix:custom-slug" --body-file "$body")")"
+# shellcheck disable=SC2088 # literal tilde path to verify privacy rejection
+for bad in "/Users/someone/project" "/home/someone/x" "/workspace/thing" "~/secret-app/file.ts" "\$HOME/work/repo" "mail me: person@mail.test" "token ghp_abcdefghijklmnopqrstuvwxyz0123"; do
   { cat "$body"; echo "$bad"; } >"$tmp/bad.md"
   check "propose: private data stops it ($bad)" 1 "$(prc --scope global --rule "Use named exports." --body-file "$tmp/bad.md")"
 done
-{ cat "$body"; echo "Commits use $owner_email."; } >"$tmp/ok.md"
-check "propose: no-reply email is allowed (dry run)" 0 "$(prc --dry-run --scope global --rule "Use named exports." --body-file "$tmp/ok.md")"
+{ cat "$body"; echo "Commits use $owner_email. Docs in ~/jt-forge and ~/.cursor."; } >"$tmp/ok.md"
+check "propose: no-reply email and jt-forge paths allowed (dry run)" 0 "$(prc --dry-run --scope global --rule "Use named exports." --body-file "$tmp/ok.md")"
+mkdir -p "$tmp/fbhome/jt-forge" "$tmp/fbhome/code"
+ln -s "$clone" "$tmp/fbhome/code/jt-forge"
+check "propose: invalid ~/jt-forge falls back to ~/code/jt-forge" 0 "$(HOME="$tmp/fbhome" "$root/scripts/propose-rule.sh" --dry-run --scope global --rule "Use named exports." --body-file "$body" >/dev/null 2>&1; echo $?)"
 
 out=$(pr --dry-run --scope global --rule "Use named exports, not default exports." --body-file "$body")
 check "dry run: shows the added line" yes "$(yes_no grep -q '^+- Use named exports, not default exports.' <<<"$out")"
@@ -189,6 +220,29 @@ existing=$(grep -m1 '^- ' "$clone/global/user-rules.md" | sed 's/^- //')
 check "propose: duplicate rule -> exit 1" 1 "$(prc --scope global --rule "$existing" --body-file "$body" --slug dup)"
 check "propose: failure leaves no branch" no "$(yes_no git -C "$clone" show-ref --verify --quiet refs/heads/rule/dup)"
 check "propose: failure returns to main" main "$(git -C "$clone" rev-parse --abbrev-ref HEAD)"
+check "propose: failed dry run leaves no worktree" 1 "$(prc --dry-run --scope global --rule "$existing" --body-file "$body" >/dev/null; git -C "$clone" worktree list | wc -l | tr -d ' ')"
+cat >"$tmp/newfile.patch" <<'EOF'
+diff --git a/untracked-test.md b/untracked-test.md
+new file mode 100644
+index 0000000..ce01362
+--- /dev/null
++++ b/untracked-test.md
+@@ -0,0 +1 @@
++hello
+EOF
+check "propose: failed patch+rule cleans untracked files" "" "$(prc --no-push --patch "$tmp/newfile.patch" --scope global --rule "$existing" --body-file "$body" --slug bad-new >/dev/null; git -C "$clone" status --porcelain)"
+mkdir -p "$tmp/failbin"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/failbin/gh"
+chmod +x "$tmp/failbin/gh"
+check "propose: gh failure exits 1" 1 "$(PATH="$tmp/failbin:$PATH" JT_FORGE_DIR="$clone" "$root/scripts/propose-rule.sh" --scope global --rule "Handle failed gh." --body-file "$body" --slug gh-fail >/dev/null 2>&1; echo $?)"
+check "propose: gh failure returns to main" main "$(git -C "$clone" rev-parse --abbrev-ref HEAD)"
+check "propose: gh failure removes local branch" no "$(yes_no git -C "$clone" show-ref --verify --quiet refs/heads/rule/gh-fail)"
+# shellcheck disable=SC2016 # literal backticks
+(cd "$clone" && printf -- '- Check `a\\nb`.\n' >>global/user-rules.md && git commit -q -am "add backslash rule" && git push -q origin main)
+# shellcheck disable=SC2016 # literal backticks
+check "propose: --remove backslash line -> exit 0" 0 "$(prc --no-push --scope global --rule "Rule after backslash." --remove '- Check `a\nb`.' --body-file "$body" --slug rm-bs)"
+# shellcheck disable=SC2016 # literal backticks
+check "propose: --remove drops backslash line" no "$(yes_no grep -qxF -- '- Check `a\nb`.' <<<"$(git -C "$clone" show rule/rm-bs:global/user-rules.md)")"
 
 old=$(grep -m1 '^- ' "$clone/global/user-rules.md")
 check "propose: --remove + --no-push -> exit 0" 0 "$(prc --no-push --scope global --rule "Ask before big decisions." --remove "$old" --body-file "$body" --slug merge-rule)"
