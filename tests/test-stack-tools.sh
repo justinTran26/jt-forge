@@ -48,6 +48,54 @@ if [ -n "$nt" ] && [ -x "$nt/node_modules/.bin/depcruise" ] && [ -x "$nt/node_mo
   rc=$?
   check "eslint size: complexity warning" yes "$(printf '%s' "$out" | grep -q 'complexity of 13' && echo yes || echo no)"
   check "eslint size: warn only -> exit 0" 0 "$rc"
+  {
+    echo 'export function long(a: number): number {'
+    echo '  let s = a;'
+    for i in $(seq 1 72); do echo "  s += $i;"; done
+    echo '  return s;'
+    echo '}'
+  } >"$m/components/Long.ts"
+  cat >"$m/components/Bad.ts" <<'EOF'
+export function f(a: any): number {
+  try { return a!.x as number; } catch { }
+  // @ts-ignore
+  return 1;
+}
+export async function g(xs: number[]): Promise<void> {
+  for (const x of xs) { await Promise.resolve(x); }
+}
+export function deep(a: number): number {
+  if (a > 0) { if (a > 1) { if (a > 2) { if (a > 3) { return 4; } } } }
+  return 0;
+}
+EOF
+  out=$(cd "$e" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" 2>&1)
+  rc=$?
+  for r in max-lines-per-function max-depth no-empty no-await-in-loop @typescript-eslint/no-explicit-any @typescript-eslint/no-non-null-assertion @typescript-eslint/ban-ts-comment; do
+    check "eslint invariants: $r warns" yes "$(printf '%s' "$out" | grep -qF "$r" && echo yes || echo no)"
+  done
+  check "eslint invariants: warn only -> exit 0" 0 "$rc"
+  j="$tmp/j"
+  mkrepo "$j"
+  mkdir -p "$j/apps/mobile"
+  cp -R "$nt/node_modules" "$j/apps/mobile/node_modules"
+  printf 'export default [];\n' >"$j/apps/mobile/eslint.config.mjs"
+  printf 'export function h(a) {\n  try { return a.x; } catch (e) { }\n  return 0;\n}\n' >"$j/apps/mobile/h.mjs"
+  out=$(cd "$j" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" 2>&1)
+  rc=$?
+  check "eslint invariants: no typescript-eslint -> exit 0" 0 "$rc"
+  check "eslint invariants: no typescript-eslint -> core rules still run" yes "$(printf '%s' "$out" | grep -q no-empty && echo yes || echo no)"
+  check "eslint invariants: no typescript-eslint -> no plugin error" no "$(printf '%s' "$out" | grep -qi 'could not find plugin' && echo yes || echo no)"
+  k="$tmp/k"
+  mkrepo "$k"
+  mkdir -p "$k/apps/mobile/src"
+  cp -R "$nt/node_modules" "$k/apps/mobile/node_modules"
+  printf 'import tseslint from "typescript-eslint";\nexport default [{ ignores: ["a-ignored.ts"] }, ...tseslint.configs.recommended];\n' >"$k/apps/mobile/eslint.config.mjs"
+  printf 'export const x: any = 1;\n' >"$k/apps/mobile/a-ignored.ts"
+  printf 'declare module "x";\n' >"$k/apps/mobile/expo-env.d.ts"
+  printf 'export const y: any = 2;\n' >"$k/apps/mobile/src/ok.ts"
+  out=$(cd "$k" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" 2>&1)
+  check "eslint invariants: ignored first ts file still checks src" yes "$(printf '%s' "$out" | grep -qF '@typescript-eslint/no-explicit-any' && echo yes || echo no)"
   echo SIZE_STRICT=1 >"$e/.cursor/harness.env"
   check "eslint size: SIZE_STRICT=1 -> exit 1" 1 "$(cd "$e" && bash "$root/stacks/expo-rn/verify.d/12-expo-size.sh" >/dev/null 2>&1; echo $?)"
 else
@@ -91,6 +139,38 @@ if command -v ruff >/dev/null 2>&1; then
   rc=$?
   check "ruff C901: complexity reported" yes "$(printf '%s' "$out" | grep -q C901 && echo yes || echo no)"
   check "ruff C901: warn only -> exit 0" 0 "$rc"
+  cat >"$g/backend/bad.py" <<'EOF'
+from typing import Any
+
+
+def f(a: Any) -> int:
+    try:
+        return int(a)
+    except:
+        return 0
+
+
+def g() -> None:
+    try:
+        print(1)
+    except Exception:
+        pass
+
+
+X: int = "a"  # type: ignore
+EOF
+  {
+    echo 'def many() -> int:'
+    echo '    s = 0'
+    for i in $(seq 1 55); do echo "    s += $i"; done
+    echo '    return s'
+  } >"$g/backend/many.py"
+  out=$(cd "$g" && bash "$root/stacks/fastapi/verify.d/22-fastapi-size.sh" 2>&1)
+  rc=$?
+  for r in ANN401 E722 S110 PGH003 PLR0915; do
+    check "ruff invariants: $r reported" yes "$(printf '%s' "$out" | grep -q "$r" && echo yes || echo no)"
+  done
+  check "ruff invariants: warn only -> exit 0" 0 "$rc"
   echo SIZE_STRICT=1 >"$g/.cursor/harness.env"
   check "ruff C901: SIZE_STRICT=1 -> exit 1" 1 "$(cd "$g" && bash "$root/stacks/fastapi/verify.d/22-fastapi-size.sh" >/dev/null 2>&1; echo $?)"
 else

@@ -7,7 +7,7 @@
 #   --rule       the rule as one line. It is added as "- TEXT" to the file of the scope.
 #   --remove     an exact line to remove in the same PR (merge or drop a stale rule). Can repeat.
 #   --patch      a unified diff (relative to the jt-forge root) to apply. Use it for compound proposals.
-#   --title      PR title. Default: "Rule: TEXT".
+#   --title      PR title and commit message, as a Conventional Commit. Default: "docs(rules): TEXT".
 #   --slug       branch name part. Default: made from the title. The branch is rule/<slug>.
 #   --body-file  PR text. It must have the sections of scripts/rule-pr-template.md.
 #   --dry-run    show the change and the PR text. Change nothing.
@@ -53,15 +53,31 @@ die() { echo "propose-rule: $*" >&2; exit 1; }
 case "$rule" in *$'\n'*) die "the rule must be one line." ;; esac
 [ "${#rule}" -le 200 ] || die "the rule is longer than 200 characters. Make it shorter."
 [ -n "$rule" ] || [ -n "$title" ] || die "give --title with --patch."
-[ -n "$title" ] || title="Rule: $rule"
+if [ -z "$title" ]; then
+  # Conventional Commit subject: no capital first letter (unless an acronym), no full stop at the end.
+  subj="${rule%.}"
+  case "${subj:1:1}" in [a-z\ ]) subj="$(printf '%s' "${subj:0:1}" | tr '[:upper:]' '[:lower:]')${subj:1}" ;; esac
+  title="docs(rules): $subj"
+fi
 title=$(printf '%s' "$title" | cut -c1-72)
+if ! grep -qE '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._-]+\))?!?: [^[:space:]]' <<<"$title"; then
+  die "the title must be a Conventional Commit, for example 'docs(rules): use named exports'. Got: $title"
+fi
 abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$(pwd)" "$(basename "$1")"); }
 body=$(abs "$body")
 [ -z "$patch" ] || patch=$(abs "$patch")
 
-for s in Rule Scope Research Criticism Conflicts Recommendation; do
-  grep -q "^## $s" "$body" || die "the PR text has no '## $s' section (see scripts/rule-pr-template.md)."
-done
+# PR contract: Why, What changed, Verification proof, Risk and rollback. Research and criticism are the proof.
+while IFS= read -r s; do
+  grep -qx "${s}[[:space:]]*" "$body" || die "the PR text has no '$s' heading (see scripts/rule-pr-template.md)."
+done <<'EOF'
+## Why
+## What changed
+## Verification proof
+### Research
+### Criticism
+## Risk and rollback
+EOF
 
 # The PR is public. Stop on local paths, personal emails, and tokens.
 private_check() { # private_check <label> <file>
@@ -84,8 +100,10 @@ private_check "the PR text" "$body"
 private_check "the rule" "$tmpd/text"
 [ -z "$patch" ] || private_check "the patch" "$patch"
 
-[ -n "$slug" ] || slug="$title"
-slug=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]' | sed -e 's/^rule:[[:space:]]*//' -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-40 | sed 's/-$//')
+if [ -z "$slug" ]; then
+  slug=$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | sed -e 's/^rule:[[:space:]]*//' -e 's/^[a-z]\{1,\}\(([^)]*)\)\{0,1\}!\{0,1\}:[[:space:]]*//')
+fi
+slug=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-40 | sed 's/-$//')
 [ -n "$slug" ] || die "could not make a branch name. Give --slug."
 branch="rule/$slug"
 

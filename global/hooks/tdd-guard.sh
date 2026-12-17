@@ -46,7 +46,7 @@ while IFS= read -r line; do
   if [[ "$p" =~ $test_re ]]; then allow; fi
 done < <(git -C "$top" status --porcelain --untracked-files=all 2>/dev/null)
 
-log_event "$top" tdd-guard "code change before a test: $rel"
+log_event "$top" tdd-guard "code change before a test" "$rel"
 jq -n --arg f "$rel" '{
   permission: "deny",
   user_message: ("TDD guard: blocked an edit to " + $f + ". No test changed yet."),

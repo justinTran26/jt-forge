@@ -9,7 +9,7 @@
 # per script with "loop_limit" in hooks.json.
 # 2b. If remember-detect.sh saved a rule the user declared, ask for the remember skill.
 # 3. If the hooks caught problems (see log_event in _lib.sh), ask once for rule proposals
-#    (the compound skill). The agent only proposes. The user approves.
+#    (the compound skill). Repeats are marked. The agent only proposes. The user approves.
 # Policy in .cursor/harness.env: COMMIT_NUDGE=0 turns off step 2. COMPOUND_NUDGE=0 turns off step 3.
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -67,7 +67,7 @@ if [ "$is_git" -eq 1 ]; then
   if [ "$(env_get .cursor/harness.env COMPOUND_NUDGE 1)" = "1" ] && [ -n "$ev" ] && [ -s "$ev" ]; then
     list=$(tail -n 10 "$ev")
     rm -f "$ev"
-    jq -n --arg l "$list" '{followup_message: ("The hooks caught these problems in this session:\n" + $l + "\nUse the compound skill. Propose changes to rules, skills, or tests that stop each problem next time. Show them as a diff. Do not edit any rule, skill, or AGENTS.md file. Wait for the user to approve.")}'
+    jq -n --arg l "$list" '{followup_message: ("The hooks caught these problems in this session:\n" + $l + "\nUse the compound skill. Ratchet: propose a change only for a line marked (repeat), or for a rule that I stated. For a first-time problem, only note it. Show them as a diff. Do not edit any rule, skill, or AGENTS.md file. Wait for the user to approve.")}'
     exit 0
   fi
 fi

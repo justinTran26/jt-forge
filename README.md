@@ -29,7 +29,11 @@ It has two layers:
 | Review the plan before code. | `plan-review` skill, `plan-reviewer` subagent (read-only) |
 | Keep layers clean (UI does not import data; routers, services, repositories). | dependency-cruiser, import-linter (verify, CI) |
 | Lasting rules go through a reviewed PR. Rule files stay short. | `remember-detect.sh`, `remember` skill, `scripts/propose-rule.sh`, `scripts/rule-budget.sh` |
-| Keep files and functions small. | ESLint max-lines, max-lines-per-function, complexity; Ruff C901; `scripts/file-length.sh` (warnings; `SIZE_STRICT=1` fails) |
+| Keep files and functions small (400 lines per file, 70 per function, complexity 10, depth 3). | ESLint max-lines, max-lines-per-function, complexity, max-depth; Ruff C901, PLR0915; `scripts/file-length.sh` (warnings; `SIZE_STRICT=1` fails) |
+| No type escape hatches or swallowed errors. | ESLint no-empty, no-await-in-loop, typescript-eslint no-explicit-any, no-non-null-assertion, ban-ts-comment; Ruff ANN401, PGH003, E722, S110 (same size check) |
+| Conventional Commits (`type(scope): subject`). | commitlint (pre-commit commit-msg hook, CI) |
+| Fresh-context review before a PR. CRITICAL findings block it. | `pr-ready` skill, `diff-reviewer` subagent (read-only) |
+| PR text: Why, What changed, Verification proof, Risk and rollback. | `.github/pull_request_template.md`, `propose-rule.sh` checks the headings |
 
 Rules in a prompt are soft. Hooks, the sandbox, CI, and GitHub branch protection are the hard limits.
 
@@ -75,13 +79,26 @@ Safety:
 - `scripts/rule-budget.sh` (also in `harness-check.sh`) warns when a rule file grows past its line budget.
 - The jt-forge clone: `$JT_FORGE_DIR`, else `~/jt-forge`, else `~/code/jt-forge`. Policy: `REMEMBER_DETECT=0` in `.cursor/harness.env` turns off detection.
 
+## Playbook: modules, commits, PRs, pruning
+
+The root `AGENTS.md` stays short (under 60 lines): commands (fast check, targeted test, full gate), a core protocol, and hard invariants. Detail lives in topic modules that load only when a task needs them.
+
+- **Topic modules** (global skills): `module-performance`, `module-architecture`, `module-typing`, `module-readability`, `module-ui`, `module-git-review`. Each rule has a tag: `[SENSOR: <check>]` when a tool checks it, `[GUIDE]` when only the text does.
+- **Commits.** `commitlint.config.mjs` (config-conventional). `pre-commit install` also installs the commit-msg hook. CI checks every commit of a PR.
+- **Pull requests.** The PR template and `propose-rule.sh` use the same headings. The `pr-ready` skill runs the `diff-reviewer` subagent with no context from the work. A CRITICAL finding stops the PR.
+- **Ratchet.** Hooks log each problem with a key. A history file in the git folder marks repeats. The `compound` skill proposes a rule only for a repeat, or for a rule that you state.
+- **One in, one out.** A new line in `AGENTS.md` or a rule file removes, merges, or moves an old one. `rule-budget.sh` says so when a file is over budget.
+- **Prune.** After a major model upgrade, run the `prune-rules` skill (manual only). It sorts each rule: model patch (delete), environment fact (keep), house decision (keep). It opens one PR with `propose-rule.sh`.
+
+Why short: in one study, context files did not raise task success and raised inference cost by over 20% (Gloaguen et al., ETH Zurich SRI Lab, 2026: https://www.sri.inf.ethz.ch/publications/gloaguen2026agentsmd). HumanLayer keeps its root file under 60 lines and uses progressive disclosure (https://www.humanlayer.com/blog/writing-a-good-claude-md).
+
 ## Notes
 
 - User hooks in `~/.cursor/hooks.json` do not run in Cloud Agents. Cloud Agents run the repo hooks (`.cursor/hooks.json`), so `apply.sh` copies the hooks into each repo.
 - `cursorignore.template` is installed as `.cursorignore` by `apply.sh`.
 - Policy for the hooks is in `.cursor/harness.env` (plain KEY=VALUE, never executed). Keys: AUTOCOMMIT_WIP, COMMIT_NUDGE, COMPOUND_NUDGE, REMEMBER_DETECT, PACKAGE_MANAGER_JS, PACKAGE_MANAGER_PY, TDD_GUARD, TDD_GUARD_IGNORE, QUALITY_ON_EDIT, QUALITY_TIMEOUT, QUALITY_TYPECHECK, SIZE_STRICT.
 - Layer and size checks skip with a message when the tool is not installed. Add `dependency-cruiser` (Expo) or `import-linter` (FastAPI) as a dev dependency to turn them on. CI installs stack dependencies from `scripts/ci-setup.d/`.
-- Real-tool tests: `NODE_TOOLS=<folder with node_modules> tests/test-stack-tools.sh`. Without tools, those tests print SKIP.
+- Real-tool tests: `NODE_TOOLS=<folder with node_modules> tests/test-stack-tools.sh` and `COMMITLINT_TOOLS=<folder with node_modules> tests/test-playbook.sh`. Without tools, those tests print SKIP.
 - Ideas from other public setups, and their licenses: see CREDITS.md.
 - Needs `jq` and `git`. Tests: `tests/run-all.sh`.
 - The GitHub MCP server runs in read-only mode (`/mcp/readonly`).

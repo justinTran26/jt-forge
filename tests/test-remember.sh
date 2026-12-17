@@ -145,18 +145,22 @@ EOF
 chmod +x "$tmp/bin/gh"
 body="$tmp/body.md"
 cat >"$body" <<'EOF'
-## Rule
+## Why
+### Rule
 Use named exports, not default exports.
-## Scope
+### Scope
 global. It applies to all TypeScript repos.
-## Research
-- TypeScript handbook on modules. https://www.typescriptlang.org/docs/handbook/modules/reference.html
-## Criticism
-- Some frameworks need default exports for route files.
-## Conflicts
+## What changed
+- One rule line in the global user rules.
+### Conflicts
 - None.
-## Recommendation
-Merge.
+## Verification proof
+### Research
+- TypeScript handbook on modules. https://www.typescriptlang.org/docs/handbook/modules/reference.html
+### Criticism
+- Some frameworks need default exports for route files.
+## Risk and rollback
+Recommendation: merge. Rollback: revert the PR.
 EOF
 pr() { PATH="$tmp/bin:$PATH" JT_FORGE_DIR="$clone" "$root/scripts/propose-rule.sh" "$@" 2>&1; }
 prc() { PATH="$tmp/bin:$PATH" JT_FORGE_DIR="$clone" "$root/scripts/propose-rule.sh" "$@" >/dev/null 2>&1; echo $?; }
@@ -167,8 +171,14 @@ check "propose: --help -> exit 0" 0 "$(prc --help)"
 check "propose: no clone -> exit 1" 1 "$(JT_FORGE_DIR="$tmp/none" HOME="$tmp/none" "$root/scripts/propose-rule.sh" --scope global --rule x --body-file "$body" >/dev/null 2>&1; echo $?)"
 check "propose: no clone -> clear message" yes "$(yes_no grep -q 'no jt-forge clone found' <<<"$(JT_FORGE_DIR="$tmp/none" "$root/scripts/propose-rule.sh" --scope global --rule x --body-file "$body" 2>&1)")"
 check "propose: bad scope -> exit 1" 1 "$(prc --scope everywhere --rule x --body-file "$body")"
-grep -v '^## Criticism' "$body" >"$tmp/nocrit.md"
+grep -v '^### Criticism' "$body" >"$tmp/nocrit.md"
 check "propose: missing section -> exit 1" 1 "$(prc --scope global --rule x --body-file "$tmp/nocrit.md")"
+grep -v '^## Risk and rollback' "$body" >"$tmp/norisk.md"
+check "propose: missing PR contract heading -> exit 1" 1 "$(prc --scope global --rule x --body-file "$tmp/norisk.md")"
+check "propose: missing heading -> names it" yes "$(yes_no grep -q 'Risk and rollback' <<<"$(pr --scope global --rule x --body-file "$tmp/norisk.md")")"
+check "propose: non-conventional --title -> exit 1" 1 "$(prc --dry-run --scope global --rule "Use named exports." --title "Rule: use named exports" --body-file "$body")"
+check "propose: single-letter word lowercases subject" yes "$(yes_no grep -qF 'docs(rules): a short rule' <<<"$(pr --dry-run --scope global --rule "A short rule." --body-file "$body")")"
+check "propose: explicit --slug keeps prefix before colon" yes "$(yes_no grep -q '^== Branch: rule/fix-custom-slug$' <<<"$(pr --dry-run --scope global --rule "Use named exports." --slug "fix:custom-slug" --body-file "$body")")"
 # shellcheck disable=SC2088 # literal tilde path to verify privacy rejection
 for bad in "/Users/someone/project" "/home/someone/x" "/workspace/thing" "~/secret-app/file.ts" "\$HOME/work/repo" "mail me: person@mail.test" "token ghp_abcdefghijklmnopqrstuvwxyz0123"; do
   { cat "$body"; echo "$bad"; } >"$tmp/bad.md"
@@ -182,7 +192,8 @@ check "propose: invalid ~/jt-forge falls back to ~/code/jt-forge" 0 "$(HOME="$tm
 
 out=$(pr --dry-run --scope global --rule "Use named exports, not default exports." --body-file "$body")
 check "dry run: shows the added line" yes "$(yes_no grep -q '^+- Use named exports, not default exports.' <<<"$out")"
-check "dry run: shows the PR text" yes "$(yes_no grep -q '## Criticism' <<<"$out")"
+check "dry run: shows the PR text" yes "$(yes_no grep -q '### Criticism' <<<"$out")"
+check "dry run: title is a Conventional Commit" yes "$(yes_no grep -qF 'docs(rules): use named exports, not default exports' <<<"$out")"
 check "dry run: no local branch" no "$(yes_no git -C "$clone" show-ref --verify --quiet refs/heads/rule/use-named-exports-not-default-exports)"
 check "dry run: clone is clean" "" "$(git -C "$clone" status --porcelain)"
 check "dry run: no worktree left" 1 "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
@@ -198,7 +209,8 @@ check "propose: committer is the owner" "$owner_email" "$(git --git-dir="$tmp/or
 check "propose: rule added to user-rules.md" yes "$(yes_no grep -qxF -- '- Use named exports, not default exports.' <<<"$(git --git-dir="$tmp/origin.git" show "$br:global/user-rules.md")")"
 check "propose: one commit on top of main" 1 "$(git --git-dir="$tmp/origin.git" rev-list --count "main..$br")"
 check "propose: gh base main" yes "$(yes_no grep -q -- "--base main --head $br" "$tmp/gh.args")"
-check "propose: PR body has the sections" yes "$(yes_no grep -q '## Recommendation' "$tmp/gh.body")"
+check "propose: PR body has the sections" yes "$(yes_no grep -q '## Risk and rollback' "$tmp/gh.body")"
+check "propose: commit message is a Conventional Commit" "docs(rules): use named exports, not default exports" "$(git --git-dir="$tmp/origin.git" log -1 --format=%s "$br")"
 check "propose: PR body names the branch" yes "$(yes_no grep -qF "$br" "$tmp/gh.body")"
 check "propose: PR body has no local path" no "$(yes_no grep -qE "$tmp|/home/|/Users/" "$tmp/gh.body")"
 check "propose: back on main after" main "$(git -C "$clone" rev-parse --abbrev-ref HEAD)"
@@ -241,8 +253,8 @@ check "propose: stack scope -> exit 0" 0 "$(prc --no-push --scope stack:expo-rn 
 check "propose: stack rule in mobile.mdc" yes "$(yes_no grep -q 'Use FlashList' <<<"$(git -C "$clone" show rule/flashlist:stacks/expo-rn/rules/mobile.mdc)")"
 check "propose: unknown stack -> exit 1" 1 "$(prc --no-push --scope stack:rails --rule "x y" --body-file "$body")"
 (cd "$clone" && printf '\nCheck the docs first.\n' >>global/skills/verify/SKILL.md && git diff >"$tmp/skill.patch" && git checkout -q -- .)
-check "propose: --patch + --title -> exit 0" 0 "$(prc --no-push --patch "$tmp/skill.patch" --title "Skill: check the docs first" --body-file "$body")"
-check "propose: patch applied on branch" yes "$(yes_no grep -q 'Check the docs first.' <<<"$(git -C "$clone" show rule/skill-check-the-docs-first:global/skills/verify/SKILL.md)")"
+check "propose: --patch + --title -> exit 0" 0 "$(prc --no-push --patch "$tmp/skill.patch" --title "docs(skills): check the docs first" --body-file "$body")"
+check "propose: patch applied on branch" yes "$(yes_no grep -q 'Check the docs first.' <<<"$(git -C "$clone" show rule/check-the-docs-first:global/skills/verify/SKILL.md)")"
 check "propose: --patch without --title -> exit 1" 1 "$(prc --no-push --patch "$tmp/skill.patch" --body-file "$body")"
 echo dirty >>"$clone/README.md"
 check "propose: dirty clone -> exit 1" 1 "$(prc --no-push --scope global --rule "Rule C." --body-file "$body")"

@@ -35,7 +35,7 @@ check "owner.env email" "1" "$(grep -c "OWNER_EMAIL=\"$owner\"" "$repo/.cursor/o
 check "scripts are executable" "yes" "$([ -x "$repo/scripts/verify" ] && [ -x "$repo/.cursor/hooks/guard-shell.sh" ] && echo yes || echo no)"
 for f in .cursor/harness.env .cursor/hooks/_lib.sh .cursor/hooks/guard-read.sh .cursor/hooks/pre-compact-wip.sh \
   .cursor/hooks/session-start.sh .cursor/hooks/stop-verify.sh scripts/trash .cursor/rules/10-coding-principles.mdc \
-  .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh .cursor/agents/plan-reviewer.md scripts/file-length.sh \
+  .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh .cursor/agents/plan-reviewer.md .cursor/agents/diff-reviewer.md commitlint.config.mjs scripts/file-length.sh \
   apps/mobile/.dependency-cruiser.cjs backend/.importlinter scripts/verify.d/11-expo-layers.sh scripts/verify.d/12-expo-size.sh \
   scripts/verify.d/21-fastapi-layers.sh scripts/verify.d/22-fastapi-size.sh scripts/ci-setup.d/10-expo-rn.sh scripts/ci-setup.d/20-fastapi.sh; do
   check "has $f" "yes" "$([ -f "$repo/$f" ] && echo yes || echo no)"

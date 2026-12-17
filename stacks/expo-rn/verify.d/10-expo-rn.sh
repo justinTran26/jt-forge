@@ -6,4 +6,4 @@ npx tsc --noEmit
 npx expo lint
 npx prettier --check .
 npm test
-if npm run 2>/dev/null | grep -q ' slop'; then npm run slop; fi
+if grep -q ' slop' < <(npm run 2>/dev/null); then npm run slop; fi
