@@ -46,7 +46,7 @@ check "trash script is executable" "yes" "$([ -x "$repo/scripts/trash" ] && echo
 check "harness.env: JS package manager set by expo-rn stack" "1" "$(grep -c '^PACKAGE_MANAGER_JS=npm$' "$repo/.cursor/harness.env")"
 check "harness.env: Python package manager set by fastapi stack" "1" "$(grep -c '^PACKAGE_MANAGER_PY=uv$' "$repo/.cursor/harness.env")"
 check "harness.env: other keys kept" "1" "$(grep -c '^AUTOCOMMIT_WIP=1$' "$repo/.cursor/harness.env")"
-check "hooks.json lists all 7 hook events" "7" "$(jq '.hooks | length' "$repo/.cursor/hooks.json")"
+check "hooks.json lists all 8 hook events" "8" "$(jq '.hooks | length' "$repo/.cursor/hooks.json")"
 check "every hooks.json command exists" "0" "$(jq -r '.hooks[][].command' "$repo/.cursor/hooks.json" | while read -r c; do [ -x "$repo/$c" ] || echo miss; done | wc -l | tr -d ' ')"
 check "nothing committed by apply" "1" "$(git -C "$repo" rev-list --count HEAD)"
 

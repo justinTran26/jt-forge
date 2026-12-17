@@ -25,6 +25,8 @@ jt-forge Phase 2 takes ideas from public setups. All code and text here is writt
 | Second review of a plan before code (Phase 3) | https://maxghenis.com/blog/my-claude-code-config/ | New `plan-review` skill and a read-only `plan-reviewer` subagent (Cursor subagents). | Blog post (idea only) |
 | Layer checks (Phase 3) | https://github.com/sverweij/dependency-cruiser, https://github.com/seddonym/import-linter | Default configs for the Expo and FastAPI stacks. Config only: the tools are dev dependencies of each repo. | Tools: MIT (dependency-cruiser), BSD-2-Clause (import-linter). No code copied. |
 | Size and complexity limits (Phase 3) | ESLint core rules, Ruff C901 | Warnings by default in verify. `SIZE_STRICT=1` makes them fail. | Config only |
+| Self-improving rule loop: a stated rule becomes a reviewed PR (Phase 4) | The owner's request, built on the compound step above. Hook events from https://docs.grok.com/build/agents-window/hooks, skills from https://docs.grok.com/build/agents-window/skills | `remember-detect.sh` (beforeSubmitPrompt), stop hook nudge, `remember` skill, `scripts/propose-rule.sh`, `scripts/sync-global.sh`. | Own work |
+| Rule size budget (Phase 4) | Same idea as "keep rules short" in https://prehistoriq.com/stacks/tricks.md | `scripts/rule-budget.sh`, also run by `harness-check.sh`. | Idea only |
 
 ## Ideas not used
 

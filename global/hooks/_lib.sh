@@ -18,7 +18,23 @@ project_dir() {
   [ -n "$d" ] || d=$(jqr '.workspace_roots[0] // empty')
   [ -n "$d" ] || d=$(jqr '.cwd // empty')
   { [ -n "$d" ] && [ -d "$d" ]; } || d="$PWD"
-  git -C "$d" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$d"
+  git -C "$d" rev-parse --show-toplevel 2>/dev/null || canon_path "$d"
+}
+
+# canon_path <path>: resolve symlinks in the deepest existing ancestor directory.
+# Keeps paths consistent with git --show-toplevel on macOS (/var -> /private/var).
+canon_path() {
+  local p="$1" tail="" dir
+  while [ ! -d "$p" ]; do
+    dir=$(dirname "$p")
+    [ "$dir" != "$p" ] || break
+    tail="/$(basename "$p")$tail"
+    p="$dir"
+  done
+  if [ -d "$p" ]; then
+    p=$(cd "$p" 2>/dev/null && pwd -P) || p="$1"
+  fi
+  printf '%s%s' "$p" "$tail"
 }
 
 # env_get <file> <KEY> [default]: read KEY=VALUE from a plain file.
@@ -89,4 +105,45 @@ find_up() {
     [ "$d" != "$2" ] && [ "$d" != "/" ] || return 1
     d=$(dirname "$d")
   done
+}
+
+# rule_sentence: read text on stdin. Print the first sentence that declares a lasting rule.
+# Fail (exit 1) when there is none. Code blocks and inline code are ignored. Questions are ignored.
+# "always" and "never" count only at the start of a sentence (after words like "please" or
+# "you should"), so "it always fails" and "I never got it" do not match.
+rule_sentence() {
+  local text s low lead r_phrase r_remember r_stop r_ever r_always r_not
+  # shellcheck disable=SC2016 # the backticks are literal
+  text=$(awk 'BEGIN { code = 0 } /^[[:space:]]*(```|~~~)/ { code = !code; next } !code { print }' | sed 's/`[^`]*`/ /g')
+  lead='^((please|pls|ok|okay|so|and|also|but|hey|btw|note|fyi)[,:]?[[:space:]]+)*'
+  r_phrase='(^|[^a-z])(from now on|going forward|from here on|new rule:|add (this|a) rule|make (it|this) a rule)'
+  r_remember="${lead}(remember|don.t forget|do not forget)[[:space:]]+(to|that)[[:space:]]"
+  r_stop="${lead}(stop|quit)[[:space:]]+(doing|using|adding|writing|putting|making|running|calling|creating)[[:space:]]"
+  r_ever="${lead}(do not|don.t)[[:space:]]+ever[[:space:]]"
+  r_always="${lead}((you|we)[[:space:]]+(should|must)[[:space:]]+|make sure (to|you)[[:space:]]+|(i want|i.d like|i would like) you to[[:space:]]+)?(always|never)[[:space:]]+[a-z]"
+  r_not="${lead}(always|never)[[:space:]]+(mind|the|a|an|been|was|is|seems|works|fails|happens)([^a-z]|$)"
+  while IFS= read -r s; do
+    s=$(printf '%s' "$s" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+    [ -n "$s" ] || continue
+    case "$s" in *"?") continue ;; esac
+    low=$(printf '%s' "$s" | tr '[:upper:]' '[:lower:]')
+    [[ "$low" =~ $r_not ]] && continue
+    if [[ "$low" =~ $r_phrase ]] || [[ "$low" =~ $r_remember ]] || [[ "$low" =~ $r_stop ]] ||
+      [[ "$low" =~ $r_ever ]] || [[ "$low" =~ $r_always ]]; then
+      printf '%s' "$s"
+      return 0
+    fi
+  done < <(printf '%s\n' "$text" | awk '{ gsub(/[.!;]+[[:space:]]/, "&\n"); gsub(/[?][[:space:]]/, "?\n"); print }')
+  return 1
+}
+
+# pending_rules_file <top>: where remember-detect saves rule sentences for the stop hook.
+# In the git folder of the project (never committed), else in ~/.cursor/.jt-forge.
+pending_rules_file() {
+  local gd
+  if gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null); then
+    printf '%s/jt-forge-remember' "$gd"
+  else
+    printf '%s/.cursor/.jt-forge/remember-pending' "${HOME:-/tmp}"
+  fi
 }

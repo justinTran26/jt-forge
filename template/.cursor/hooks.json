@@ -1,6 +1,9 @@
 {
   "version": 1,
   "hooks": {
+    "beforeSubmitPrompt": [
+      { "command": ".cursor/hooks/remember-detect.sh", "timeout": 5 }
+    ],
     "preToolUse": [
       { "command": ".cursor/hooks/tdd-guard.sh", "matcher": "Write", "timeout": 10 }
     ],
@@ -10,7 +13,7 @@
     "beforeShellExecution": [
       {
         "command": ".cursor/hooks/guard-shell.sh",
-        "matcher": "git (push|commit)|gh pr|gh repo delete|--no-verify|git reset --hard|git clean|\\brm\\b|\\.env|printenv|\\benv\\b|\\b(npm|yarn|pnpm|bun|npx|pnpx|bunx|pip3?|pipx|poetry|uv)\\b|\\b(cat|less|more|head|tail|bat|sed|awk|grep|rg|cp|source|base64|xxd|strings|curl|scp)\\b.*(id_rsa|\\.pem|\\.p8|\\.p12|\\.jks|\\.mobileprovision|credentials\\.json)",
+        "matcher": "git (push|commit)|gh pr|gh repo delete|propose-rule\\.sh|--no-verify|git reset --hard|git clean|\\brm\\b|\\.env|printenv|\\benv\\b|\\b(npm|yarn|pnpm|bun|npx|pnpx|bunx|pip3?|pipx|poetry|uv)\\b|\\b(cat|less|more|head|tail|bat|sed|awk|grep|rg|cp|source|base64|xxd|strings|curl|scp)\\b.*(id_rsa|\\.pem|\\.p8|\\.p12|\\.jks|\\.mobileprovision|credentials\\.json)",
         "timeout": 10,
         "failClosed": true
       }

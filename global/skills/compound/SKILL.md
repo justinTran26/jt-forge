@@ -15,6 +15,7 @@ Goal: each mistake happens once. The next session gets a rule, a check, or a tes
 3. Keep rules short. Change an old line before you add a new one. Remove a rule that no longer helps.
 4. Show all proposals as one unified diff in the chat. Under it, give one line per change: the mistake it stops.
 5. Do not write the files. Do not commit. Wait for the user. Apply only the parts the user approves.
+   For a change to jt-forge (rules, skills, hooks), open a PR with `scripts/propose-rule.sh` (`--rule` or `--patch`), as in the `remember` skill. Show the PR text first.
 6. If there were no real mistakes, say "No changes proposed." and stop.
 
 Idea: the "compound" step (Dan Shipper), listed at https://prehistoriq.com/stacks/tricks.md.

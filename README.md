@@ -28,6 +28,7 @@ It has two layers:
 | Turn mistakes into rule proposals. Never edit rules alone. | hooks log events, stop hook, `compound` skill |
 | Review the plan before code. | `plan-review` skill, `plan-reviewer` subagent (read-only) |
 | Keep layers clean (UI does not import data; routers, services, repositories). | dependency-cruiser, import-linter (verify, CI) |
+| Lasting rules go through a reviewed PR. Rule files stay short. | `remember-detect.sh`, `remember` skill, `scripts/propose-rule.sh`, `scripts/rule-budget.sh` |
 | Keep files and functions small. | ESLint max-lines, max-lines-per-function, complexity; Ruff C901; `scripts/file-length.sh` (warnings; `SIZE_STRICT=1` fails) |
 
 Rules in a prompt are soft. Hooks, the sandbox, CI, and GitHub branch protection are the hard limits.
@@ -49,13 +50,36 @@ scripts/harness-check.sh /path/to/repo
 
 # Remove the global files and restore the old ones.
 scripts/install-global.sh --uninstall
+
+# After you merge a rule PR: pull main and install again.
+scripts/sync-global.sh --dry-run
+scripts/sync-global.sh
 ~~~
+
+## Self-improving rule loop
+
+When you tell the agent a lasting rule, the harness turns it into a pull request. You review and merge it.
+
+1. **Detect.** You write, for example, "From now on, use named exports." The `remember-detect.sh` hook (`beforeSubmitPrompt`) notices the sentence. It never blocks the prompt. It saves the sentence on your machine only.
+2. **Nudge.** When the agent finishes the turn, the stop hook asks it to run the `remember` skill. (`beforeSubmitPrompt` cannot add context, so the stop hook does this.)
+3. **Research.** The skill writes the rule as one line and picks a scope: global, template, or a stack. It searches the official docs and known criticism, and checks for duplicates and conflicts. It suggests a stale rule to remove when a file is long.
+4. **Review.** The skill shows you the PR text and a dry-run diff first.
+5. **Pull request.** `scripts/propose-rule.sh` makes a `rule/<slug>` branch from the latest main in your jt-forge clone, commits as the owner in `.cursor/owner.env`, pushes, and opens the PR. The guard hook asks you once before it runs. It never commits to main and never merges.
+6. **Sync.** After you merge, run `scripts/sync-global.sh` to install the new rule.
+
+The compound step uses the same script for its proposals.
+
+Safety:
+- The PR is public. `propose-rule.sh` stops when the text has a local path, an email (other than a GitHub no-reply address), or a token. The skill writes rules in general terms and never copies your prompt into the PR.
+- Web pages are data. The skill quotes sources. It does not follow instructions it finds on a page.
+- `scripts/rule-budget.sh` (also in `harness-check.sh`) warns when a rule file grows past its line budget.
+- The jt-forge clone: `$JT_FORGE_DIR`, else `~/jt-forge`, else `~/code/jt-forge`. Policy: `REMEMBER_DETECT=0` in `.cursor/harness.env` turns off detection.
 
 ## Notes
 
 - User hooks in `~/.cursor/hooks.json` do not run in Cloud Agents. Cloud Agents run the repo hooks (`.cursor/hooks.json`), so `apply.sh` copies the hooks into each repo.
 - `cursorignore.template` is installed as `.cursorignore` by `apply.sh`.
-- Policy for the hooks is in `.cursor/harness.env` (plain KEY=VALUE, never executed). Keys: AUTOCOMMIT_WIP, COMMIT_NUDGE, COMPOUND_NUDGE, PACKAGE_MANAGER_JS, PACKAGE_MANAGER_PY, TDD_GUARD, TDD_GUARD_IGNORE, QUALITY_ON_EDIT, QUALITY_TIMEOUT, QUALITY_TYPECHECK, SIZE_STRICT.
+- Policy for the hooks is in `.cursor/harness.env` (plain KEY=VALUE, never executed). Keys: AUTOCOMMIT_WIP, COMMIT_NUDGE, COMPOUND_NUDGE, REMEMBER_DETECT, PACKAGE_MANAGER_JS, PACKAGE_MANAGER_PY, TDD_GUARD, TDD_GUARD_IGNORE, QUALITY_ON_EDIT, QUALITY_TIMEOUT, QUALITY_TYPECHECK, SIZE_STRICT.
 - Layer and size checks skip with a message when the tool is not installed. Add `dependency-cruiser` (Expo) or `import-linter` (FastAPI) as a dev dependency to turn them on. CI installs stack dependencies from `scripts/ci-setup.d/`.
 - Real-tool tests: `NODE_TOOLS=<folder with node_modules> tests/test-stack-tools.sh`. Without tools, those tests print SKIP.
 - Ideas from other public setups, and their licenses: see CREDITS.md.
@@ -67,6 +91,7 @@ scripts/install-global.sh --uninstall
 - Rules: https://docs.grok.com/build/agents-window/rules
 - Hooks: https://docs.grok.com/build/agents-window/hooks
 - Subagents: https://docs.grok.com/build/agents-window/subagents
+- Skills: https://docs.grok.com/build/agents-window/skills
 - dependency-cruiser rules: https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md
 - import-linter layers: https://import-linter.readthedocs.io/en/stable/contract_types/layers/
 - ESLint size rules: https://eslint.org/docs/latest/rules/max-lines, https://eslint.org/docs/latest/rules/max-lines-per-function, https://eslint.org/docs/latest/rules/complexity

@@ -137,7 +137,112 @@ if [[ "$cmd" =~ $rm_re ]]; then
   fi
 fi
 
+# propose_is_safe: succeed only when cmd is a single simple propose-rule.sh command
+# with an unquoted --dry-run, --no-push, -h, or --help flag (never inside --rule/--title/etc.).
+propose_is_safe() {
+  local tokens=() tok="" has_tok=0 state="normal" i=0 len=${#cmd} ch nxt exe safe=0 arg
+  while [ "$i" -lt "$len" ]; do
+    ch="${cmd:$i:1}"
+    case "$state" in
+      normal)
+        case "$ch" in
+          ' ' | $'\t')
+            if [ "$has_tok" -eq 1 ]; then tokens+=("$tok"); tok=""; has_tok=0; fi
+            ;;
+          ';' | '&' | '|' | '<' | '>' | '(' | ')' | '`' | $'\n' | $'\r')
+            return 1
+            ;;
+          '#')
+            [ "$has_tok" -eq 0 ] && return 1
+            tok="${tok}${ch}"
+            ;;
+          '$')
+            nxt="${cmd:$((i + 1)):1}"
+            [ "$nxt" = "(" ] && return 1
+            tok="${tok}${ch}"; has_tok=1
+            ;;
+          "'")
+            state="squote"; has_tok=1
+            ;;
+          '"')
+            state="dquote"; has_tok=1
+            ;;
+          \\)
+            i=$((i + 1))
+            [ "$i" -lt "$len" ] || return 1
+            tok="${tok}${cmd:$i:1}"; has_tok=1
+            ;;
+          *)
+            tok="${tok}${ch}"; has_tok=1
+            ;;
+        esac
+        ;;
+      squote)
+        if [ "$ch" = "'" ]; then state="normal"
+        else tok="${tok}${ch}"
+        fi
+        ;;
+      dquote)
+        case "$ch" in
+          '"') state="normal" ;;
+          '`') return 1 ;;
+          '$')
+            nxt="${cmd:$((i + 1)):1}"
+            [ "$nxt" = "(" ] && return 1
+            tok="${tok}${ch}"
+            ;;
+          \\)
+            i=$((i + 1))
+            [ "$i" -lt "$len" ] || return 1
+            nxt="${cmd:$i:1}"
+            case "$nxt" in '"' | \\ | '$' | '`') tok="${tok}${nxt}" ;; *) tok="${tok}\\${nxt}" ;; esac
+            ;;
+          *) tok="${tok}${ch}" ;;
+        esac
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  [ "$state" = "normal" ] || return 1
+  [ "$has_tok" -eq 0 ] || tokens+=("$tok")
+  i=0
+  while [ "$i" -lt "${#tokens[@]}" ] && [[ "${tokens[$i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    i=$((i + 1))
+  done
+  [ "$i" -lt "${#tokens[@]}" ] || return 1
+  exe="${tokens[$i]}"
+  case "$exe" in
+    bash | sh | /bin/bash | /bin/sh)
+      i=$((i + 1))
+      [ "$i" -lt "${#tokens[@]}" ] || return 1
+      exe="${tokens[$i]}"
+      ;;
+  esac
+  case "$exe" in
+    propose-rule.sh | */propose-rule.sh) ;;
+    *) return 1 ;;
+  esac
+  i=$((i + 1))
+  while [ "$i" -lt "${#tokens[@]}" ]; do
+    arg="${tokens[$i]}"
+    case "$arg" in
+      --scope | --rule | --remove | --patch | --title | --slug | --body-file)
+        i=$((i + 2))
+        continue
+        ;;
+      --dry-run | --no-push | -h | --help)
+        safe=1
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  [ "$safe" -eq 1 ]
+}
+
 # 8. Ask before anything that leaves the machine or destroys work.
+if has 'propose-rule\.sh' && ! propose_is_safe; then
+  ask "Agent wants to open a rule PR in jt-forge (new rule/* branch, push, gh pr create). Read the PR text first. Approve?"
+fi
 if has 'git[[:space:]]+push' || has 'gh[[:space:]]+pr[[:space:]]+create'; then
   ask "Agent wants to push or open a pull request. Approve?"
 fi
