@@ -1,0 +1,41 @@
+{
+  "jt-forge": {
+    "SessionStart": [
+      { "type": "command", "command": "{{HOOKS}}/run antigravity session-start", "timeout": 10 }
+    ],
+    "PreInvocation": [
+      { "type": "command", "command": "{{HOOKS}}/run antigravity remember-detect", "timeout": 5 }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|manage_task",
+        "hooks": [
+          { "type": "command", "command": "{{HOOKS}}/run antigravity guard-shell || printf '{\"decision\":\"deny\",\"reason\":\"jt-forge: the guard did not start. Install jt-forge again.\"}'", "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "read_file",
+        "hooks": [
+          { "type": "command", "command": "{{HOOKS}}/run antigravity guard-read || printf '{\"decision\":\"deny\",\"reason\":\"jt-forge: the guard did not start. Install jt-forge again.\"}'", "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          { "type": "command", "command": "{{HOOKS}}/run antigravity tdd-guard", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          { "type": "command", "command": "{{HOOKS}}/run antigravity quality-on-edit", "timeout": 60 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "{{HOOKS}}/run antigravity stop-verify", "timeout": 600 }
+    ]
+  }
+}

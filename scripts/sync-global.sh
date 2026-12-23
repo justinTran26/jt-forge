@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Pull the latest jt-forge main and install the global files into ~/.cursor again.
+# Pull the latest jt-forge main and install the machine layer again.
+# It installs the same agents as before (from $HARNESS_HOME/state/manifest), else each agent it finds.
 # Use it after you merge a rule PR. Safe to run again (install-global.sh is idempotent).
 #
 # Usage: scripts/sync-global.sh [--dry-run]
@@ -12,7 +13,7 @@ for a in "$@"; do
   case "$a" in
     --dry-run) dry=1 ;;
     -h | --help)
-      sed -n '2,7p' "$0"
+      sed -n '2,8p' "$0"
       exit 0
       ;;
     *)
@@ -30,14 +31,23 @@ git fetch -q origin main || die "git fetch origin main failed."
 echo "New commits on origin/main:"
 git log --oneline HEAD..origin/main | sed 's/^/  /'
 
+# The installed agents, as flags for install-global.sh.
+set --
+manifest="${HARNESS_HOME:-$HOME/.harness}/state/manifest"
+if [ -f "$manifest" ]; then
+  while IFS=$'\t' read -r kind agent; do
+    [ "$kind" != A ] || set -- "$@" --agent "$agent"
+  done <"$manifest"
+fi
+
 if [ "$dry" -eq 1 ]; then
   tmp=$(mktemp -d)
   trap 'git worktree remove --force "$tmp/wt" 2>/dev/null || true; rm -rf "$tmp"' EXIT
   git worktree add -q --detach "$tmp/wt" origin/main
-  "$tmp/wt/scripts/install-global.sh" --dry-run
+  "$tmp/wt/scripts/install-global.sh" "$@" --dry-run
   echo "sync-global: dry run. Nothing changed."
   exit 0
 fi
 git merge -q --ff-only origin/main || die "main cannot fast-forward. Fix the clone by hand."
-scripts/install-global.sh
-echo "sync-global: done. Rules in user-rules.md: paste them into Cursor Settings again if they changed."
+scripts/install-global.sh "$@"
+echo "sync-global: done. Grok Build: paste core/rules/user-rules.md into the user rules again if it changed."

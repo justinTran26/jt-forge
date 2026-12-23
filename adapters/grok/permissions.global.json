@@ -1,0 +1,38 @@
+{
+  "terminalAllowlist": [
+    "git status",
+    "git diff",
+    "git log",
+    "git branch",
+    "git switch",
+    "git add",
+    "git commit",
+    "ls",
+    "pwd",
+    "rg",
+    "grep",
+    "npm:test*",
+    "npm:run lint*",
+    "npm:run typecheck*",
+    "npx:tsc*",
+    "npx:expo lint*",
+    "pytest",
+    "ruff",
+    "./scripts/verify",
+    "trash",
+    "./scripts/trash"
+  ],
+  "mcpAllowlist": [
+    "github:get_*",
+    "github:list_*",
+    "github:search_*"
+  ],
+  "autoRun": {
+    "block_instructions": [
+      "Block any command that pushes, merges, or deletes remote branches.",
+      "Block any command that commits on main or master.",
+      "Block any command that sends file contents or environment variables to a network host.",
+      "Block any command that reads .env files, private keys, or credential files."
+    ]
+  }
+}

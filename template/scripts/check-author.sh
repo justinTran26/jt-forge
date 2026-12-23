@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Warn when a commit is not authored by the repo owner.
-# The owner identity comes from .cursor/owner.env (OWNER_NAME, OWNER_EMAIL).
+# The owner identity comes from .harness/owner.env, else .cursor/owner.env (OWNER_NAME, OWNER_EMAIL).
 #
 # Usage: scripts/check-author.sh [--config-only] [--strict] [<rev-range>]
 #   --config-only  check only the local git identity (used by pre-commit)
@@ -27,17 +27,18 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo "check-author: not a git repo" >&2
   exit 0
 }
-owner_file="$top/.cursor/owner.env"
+owner_file="$top/.harness/owner.env"
+[ -f "$owner_file" ] || owner_file="$top/.cursor/owner.env" # version 0.5
 if [ ! -f "$owner_file" ]; then
-  echo "check-author: no .cursor/owner.env. Skipping."
+  echo "check-author: no .harness/owner.env. Skipping."
   exit 0
 fi
-OWNER_NAME=""
-OWNER_EMAIL=""
-# shellcheck disable=SC1090
-. "$owner_file"
+# owner_val <KEY>: read KEY=value as data. The file is never executed.
+owner_val() { sed -n "s/^$1=//p" "$owner_file" | tail -n 1 | sed -e "s/^[\"']//" -e "s/[\"']\$//"; }
+OWNER_NAME=$(owner_val OWNER_NAME)
+OWNER_EMAIL=$(owner_val OWNER_EMAIL)
 if [ -z "$OWNER_EMAIL" ]; then
-  echo "check-author: OWNER_EMAIL is empty in .cursor/owner.env. Skipping."
+  echo "check-author: OWNER_EMAIL is empty in ${owner_file#"$top/"}. Skipping."
   exit 0
 fi
 
@@ -68,18 +69,28 @@ if [ "$config_only" -eq 0 ]; then
       range="HEAD~1..HEAD"
     fi
   fi
-  bot_re='cursor|\[bot\]|bot@|agent'
+  tools='claude|anthropic|antigravity|gemini|grok|cursor'
+  bot_re="$tools|\\[bot\\]|bot@|agent"
+  byline_re="^[^a-z]*(generated|made|created|written)[ -](with|by):?[^a-z]+($tools)"
   while IFS=$'\t' read -r sha an ae cn ce; do
     [ -n "$sha" ] || continue
     [ "$ae" = "$OWNER_EMAIL" ] || warn "commit $sha: author is '$an <$ae>'. It must be '$OWNER_EMAIL'."
     if [ "$ce" != "$OWNER_EMAIL" ] && [ "$ce" != "noreply@github.com" ]; then
       warn "commit $sha: committer is '$cn <$ce>'. It must be '$OWNER_EMAIL'."
     fi
-    if printf '%s %s %s %s' "$an" "$ae" "$cn" "$ce" | grep -Eiq "$bot_re"; then
+    # The owner can have a name that looks like a tool. Look only at other names.
+    who=""
+    for v in "$an" "$ae" "$cn" "$ce"; do
+      [ "$v" = "$OWNER_NAME" ] || [ "$v" = "$OWNER_EMAIL" ] || who="$who $v"
+    done
+    if printf '%s' "$who" | grep -Eiq "$bot_re"; then
       warn "commit $sha: author or committer looks like a tool or bot."
     fi
     if git show -s --format=%B "$sha" | grep -Eiq "^co-authored-by:.*($bot_re)"; then
       warn "commit $sha: has a tool Co-authored-by line."
+    fi
+    if git show -s --format=%B "$sha" | grep -Eiq "$byline_re"; then
+      warn "commit $sha: has a tool byline."
     fi
   done < <(git log --format='%h%x09%an%x09%ae%x09%cn%x09%ce' "$range" 2>/dev/null)
 fi

@@ -9,9 +9,18 @@ coverage/
 # Secrets and signing
 .env*
 !.env.example
+!.env.sample
+!.env.template
 *.p8
 *.p12
 *.mobileprovision
 *.jks
 *.pem
 *.key
+*.keystore
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+credentials.json
+secrets.json

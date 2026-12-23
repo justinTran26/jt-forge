@@ -1,0 +1,4 @@
+# Extra subagent frontmatter for Claude Code. render_agent drops comment lines.
+# Docs: https://code.claude.com/docs/en/sub-agents
+tools: Read, Grep, Glob, Bash
+model: inherit

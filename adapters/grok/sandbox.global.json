@@ -1,0 +1,15 @@
+{
+  "type": "workspace_readwrite",
+  "readBoundary": "workspace",
+  "networkPolicy": {
+    "default": "deny",
+    "allow": [
+      "registry.npmjs.org",
+      "github.com",
+      "api.github.com",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ],
+    "deny": []
+  }
+}

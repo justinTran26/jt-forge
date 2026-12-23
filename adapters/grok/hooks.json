@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [
+      { "command": "{{HOOKS}}/run grok remember-detect", "timeout": 5 }
+    ],
+    "preToolUse": [
+      { "command": "{{HOOKS}}/run grok tdd-guard", "matcher": "Write", "timeout": 10 }
+    ],
+    "postToolUse": [
+      { "command": "{{HOOKS}}/run grok quality-on-edit", "matcher": "Write", "timeout": 60 }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "{{HOOKS}}/run grok guard-shell",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "beforeReadFile": [
+      { "command": "{{HOOKS}}/run grok guard-read", "timeout": 10, "failClosed": true }
+    ],
+    "stop": [
+      { "command": "{{HOOKS}}/run grok stop-verify", "timeout": 600, "loop_limit": 3 }
+    ],
+    "preCompact": [
+      { "command": "{{HOOKS}}/run grok pre-compact-wip", "timeout": 120 }
+    ],
+    "sessionStart": [
+      { "command": "{{HOOKS}}/run grok session-start", "timeout": 10 }
+    ]
+  }
+}

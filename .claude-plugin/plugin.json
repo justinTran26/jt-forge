@@ -1,0 +1,15 @@
+{
+  "name": "jt-forge",
+  "version": "1.0.0",
+  "description": "Guardrail hooks, review subagents, and engineering skills for AI coding agents.",
+  "author": { "name": "justinTran26" },
+  "homepage": "https://github.com/justinTran26/jt-forge",
+  "repository": "https://github.com/justinTran26/jt-forge",
+  "license": "MIT",
+  "keywords": ["hooks", "guardrails", "skills", "code-review", "agents-md"],
+  "agents": [
+    "./adapters/claude/plugin/agents/diff-reviewer.md",
+    "./adapters/claude/plugin/agents/plan-reviewer.md"
+  ],
+  "hooks": "./adapters/claude/plugin/hooks.json"
+}

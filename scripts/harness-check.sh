@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Report whether a repo has the jt-forge files, and whether managed files are up to date.
+# Report whether a repo has the jt-forge files, and whether managed files are up to date. Changes nothing.
+# The agents, stacks, and skills come from .harness/lock. The file list comes from scripts/lib/stage.sh.
 #
 # Usage: scripts/harness-check.sh [--strict] <repo-path>
-#   Exit 1 when a file is MISSING or OUTDATED. With --strict, also when there is a WARN.
+#   Exit 1 when a file is MISSING or OUTDATED. With --strict, also when there is a WARN. Exit 2: wrong usage.
 set -u
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root="$here/.."
+HARNESS_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 strict=0
 target=""
 for a in "$@"; do
@@ -16,11 +16,25 @@ for a in "$@"; do
       sed -n '2,6p' "$0"
       exit 0
       ;;
+    -*)
+      echo "Unknown option: $a" >&2
+      exit 2
+      ;;
     *) target="$a" ;;
   esac
 done
 [ -n "$target" ] && [ -d "$target" ] || { echo "Usage: harness-check.sh [--strict] <repo-path>" >&2; exit 2; }
+command -v jq >/dev/null || { echo "jq is not installed. Install it first." >&2; exit 1; }
 target=$(cd "$target" && pwd)
+
+# shellcheck source=lib/stage.sh
+# shellcheck source-path=SCRIPTDIR
+. "$HARNESS_ROOT/scripts/lib/stage.sh"
+# shellcheck source=lib/merge.sh
+# shellcheck source-path=SCRIPTDIR
+. "$HARNESS_ROOT/scripts/lib/merge.sh"
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
 
 bad=0
 warns=0
@@ -29,70 +43,106 @@ missing() { echo "MISSING   $1"; bad=$((bad + 1)); }
 outdated() { echo "OUTDATED  $1 ($2)"; bad=$((bad + 1)); }
 warn() { echo "WARN      $1"; warns=$((warns + 1)); }
 
-# Files that must match the harness copy exactly.
-managed() { # managed <repo-rel> <harness-file>
-  if [ ! -f "$target/$1" ]; then missing "$1"; return; fi
-  if cmp -s "$target/$1" "$2"; then ok "$1"; else outdated "$1" "differs from the harness copy"; fi
-}
-# Files the repo owns. They must exist.
-present() {
-  if [ -e "$target/$1" ]; then ok "$1"; else missing "$1"; fi
+# env_val <file> <KEY>: read KEY=value as data. The file is never executed.
+env_val() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" | tail -n 1 | sed -e "s/^[\"']//" -e "s/[\"']\$//"
 }
 
-managed .cursor/hooks.json "$root/template/.cursor/hooks.json"
-managed .cursor/hooks/guard-shell.sh "$root/global/hooks/guard-shell.sh"
-for h in stop-verify guard-read pre-compact-wip session-start tdd-guard quality-on-edit remember-detect _lib; do
-  managed ".cursor/hooks/$h.sh" "$root/global/hooks/$h.sh"
-done
-managed scripts/trash "$root/global/bin/trash"
-managed scripts/file-length.sh "$root/template/scripts/file-length.sh"
-managed .cursor/agents/plan-reviewer.md "$root/global/agents/plan-reviewer.md"
-managed .cursor/agents/diff-reviewer.md "$root/global/agents/diff-reviewer.md"
-managed .cursor/rules/10-coding-principles.mdc "$root/template/.cursor/rules/10-coding-principles.mdc"
-managed scripts/check-author.sh "$root/template/scripts/check-author.sh"
-managed scripts/verify "$root/template/scripts/verify"
-managed .cursor/rules/00-core.mdc "$root/template/.cursor/rules/00-core.mdc"
-managed .cursor/rules/security.mdc "$root/template/.cursor/rules/security.mdc"
+check_file() { # check_file <class> <path> [<extra>]
+  local src="$work/tree/$2" dst="$target/$2" have want
+  if [ ! -f "$dst" ]; then missing "$2"; return; fi
+  case "$1" in
+    managed)
+      if ! cmp -s "$src" "$dst"; then outdated "$2" "differs from the harness copy"; return; fi
+      ;;
+    json)
+      if ! settings_current "$3" "$dst" "$src"; then outdated "$2" "the jt-forge hooks are not up to date"; return; fi
+      ;;
+    block)
+      cat "$dst" >"$work/block"
+      if ! block_set "$work/block" "$src" || ! cmp -s "$work/block" "$dst"; then
+        outdated "$2" "the jt-forge block is not up to date"
+        return
+      fi
+      ;;
+    lock)
+      have=$(env_val "$dst" VERSION)
+      want=$(env_val "$src" VERSION)
+      if [ "$have" != "$want" ]; then outdated "$2" "repo has $have, latest is $want"; return; fi
+      ;;
+  esac
+  ok "$2"
+  if [ -x "$src" ] && [ ! -x "$dst" ]; then warn "$2 is not executable"; fi
+}
 
-for f in AGENTS.md .cursorignore .gitleaks.toml .pre-commit-config.yaml commitlint.config.mjs SECURITY.md \
-  .cursor/harness.env .cursor/permissions.json .cursor/sandbox.json .cursor/environment.json .cursor/owner.env \
-  .github/workflows/ci.yml .github/dependabot.yml .github/CODEOWNERS .github/pull_request_template.md; do
-  present "$f"
-done
+lock="$target/.harness/lock"
+owner_file="$target/.harness/owner.env"
+[ -f "$owner_file" ] || owner_file="$target/.cursor/owner.env"
+agents=$(env_val "$lock" AGENTS)
+stacks=$(env_val "$lock" STACKS)
+if [ -f "$lock" ]; then
+  [[ "$agents $stacks" =~ ^[A-Za-z0-9_\ -]*$ ]] || { echo ".harness/lock is damaged. Run apply.sh again." >&2; exit 1; }
+  # shellcheck disable=SC2034 # read by stage_repo
+  STAGE_AGENTS="$agents" STAGE_STACKS="$stacks" STAGE_SKILLS=$(env_val "$lock" SKILLS)
+  stage_repo "$work" || { echo "harness-check: cannot read .harness/lock. Run apply.sh again." >&2; exit 1; }
+  while IFS=$'\t' read -r class rel extra; do
+    check_file "$class" "$rel" "$extra"
+  done <"$work/manifest"
+elif [ -f "$target/.cursor/.harness-version" ]; then
+  outdated "0.5 layout" "version $(tr -d '[:space:]' <"$target/.cursor/.harness-version"). Run: scripts/apply.sh --update <repo-path>. See docs/upgrading.md"
+else
+  missing ".harness/lock (jt-forge is not installed. Run: scripts/apply.sh <repo-path>)"
+fi
 
 if compgen -G "$target/scripts/verify.d/*.sh" >/dev/null; then ok "scripts/verify.d/*.sh"; else missing "scripts/verify.d/*.sh (no checks)"; fi
-
-# Version.
-if [ -f "$target/.cursor/.harness-version" ]; then
-  have=$(tr -d '[:space:]' <"$target/.cursor/.harness-version")
-  want=$(tr -d '[:space:]' <"$root/VERSION")
-  if [ "$have" = "$want" ]; then ok "harness version $have"; else outdated ".cursor/.harness-version" "repo has $have, latest is $want"; fi
-else
-  missing ".cursor/.harness-version"
-fi
 
 # Content checks.
 if [ -f "$target/AGENTS.md" ]; then
   grep -qE 'Never commit (or push )?to main' "$target/AGENTS.md" || warn "AGENTS.md has no 'Never commit to main' rule"
   ! grep -q '<one line' "$target/AGENTS.md" || warn "AGENTS.md still has template placeholders"
 fi
+case " $agents " in
+  *" claude "*)
+    if [ -f "$target/CLAUDE.md" ] && [ ! "$target/CLAUDE.md" -ef "$target/AGENTS.md" ]; then
+      grep -qE '(^|[[:space:]])@(\./)?AGENTS\.md' "$target/CLAUDE.md" || warn "CLAUDE.md does not import AGENTS.md. Add the line @AGENTS.md"
+    fi
+    ;;
+esac
+case " $agents " in
+  *" gemini "*)
+    if [ -f "$target/.gemini/settings.json" ]; then
+      jq -e '[.context.fileName?] | flatten | index("AGENTS.md") != null' "$target/.gemini/settings.json" >/dev/null 2>&1 ||
+        warn ".gemini/settings.json does not list AGENTS.md in context.fileName"
+    fi
+    ;;
+esac
+case " $agents " in
+  *" antigravity "*)
+    # Antigravity silently discards a rule file without a valid trigger.
+    for f in "$target"/.agents/rules/*.md; do
+      [ -f "$f" ] || continue
+      case "$(render_field "$f" trigger)" in
+        always_on | model_decision | glob | manual) ;;
+        *) warn "${f#"$target"/} has no valid trigger in its frontmatter. Antigravity ignores the file" ;;
+      esac
+    done
+    ;;
+esac
 if [ -f "$target/.github/CODEOWNERS" ] && grep -q '@OWNER_GITHUB' "$target/.github/CODEOWNERS"; then
   warn "CODEOWNERS still has the @OWNER_GITHUB placeholder"
 fi
-for f in .cursor/hooks/guard-shell.sh .cursor/hooks/guard-read.sh .cursor/hooks/stop-verify.sh .cursor/hooks/pre-compact-wip.sh .cursor/hooks/session-start.sh .cursor/hooks/tdd-guard.sh .cursor/hooks/quality-on-edit.sh .cursor/hooks/remember-detect.sh scripts/verify scripts/check-author.sh scripts/trash; do
-  [ ! -f "$target/$f" ] || [ -x "$target/$f" ] || warn "$f is not executable"
-done
-if [ -f "$target/.cursor/owner.env" ]; then
-  OWNER_EMAIL=$(sed -n 's/^OWNER_EMAIL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$target/.cursor/owner.env" | head -n 1)
+if [ -f "$owner_file" ]; then
+  email=$(env_val "$owner_file" OWNER_EMAIL)
   cfg=$(git -C "$target" config user.email 2>/dev/null || true)
-  [ -n "$OWNER_EMAIL" ] || warn "OWNER_EMAIL is empty in .cursor/owner.env"
-  [ -z "$OWNER_EMAIL" ] || [ "$cfg" = "$OWNER_EMAIL" ] || warn "git user.email ('$cfg') is not the repo owner ('$OWNER_EMAIL')"
+  [ -n "$email" ] || warn "OWNER_EMAIL is empty in ${owner_file#"$target/"}"
+  [ -z "$email" ] || [ "$cfg" = "$email" ] || warn "git user.email ('$cfg') is not the repo owner ('$email')"
 fi
 
 # Rule size budget (scripts/rule-budget.sh). Long rule files cost context.
 while IFS= read -r line; do
   case "$line" in "WARN rule-budget: "*) warn "${line#WARN rule-budget: }" ;; esac
-done < <("$root/scripts/rule-budget.sh" "$target" 2>/dev/null || true)
+done < <("$HARNESS_ROOT/scripts/rule-budget.sh" "$target" 2>/dev/null || true)
 
 echo ""
 echo "harness-check: $bad problem(s), $warns warning(s)"

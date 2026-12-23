@@ -3,7 +3,7 @@
 # Ruff: C901 (complexity 10), PLR0915 (50 statements per function; ruff has no line count per function),
 # ANN401 (no Any), PGH003 (no bare "type: ignore"), E722 (no bare except), S110 (no "except: pass").
 # Also a file-length check (400 lines).
-# Warnings only, unless SIZE_STRICT=1 in .cursor/harness.env.
+# Warnings only, unless SIZE_STRICT=1 in .harness/harness.env.
 # Docs: https://docs.astral.sh/ruff/rules/complex-structure/
 #       https://docs.astral.sh/ruff/rules/too-many-statements/
 #       https://docs.astral.sh/ruff/rules/any-type/
@@ -13,7 +13,9 @@
 #       https://docs.astral.sh/ruff/configuration/ (--config overrides)
 set -euo pipefail
 top=$(pwd)
-strict=$(sed -n "s/^SIZE_STRICT=//p" .cursor/harness.env 2>/dev/null | tail -n 1 || true)
+policy=.harness/harness.env
+[ -f "$policy" ] || policy=.cursor/harness.env # version 0.5
+strict=$(sed -n "s/^SIZE_STRICT=//p" "$policy" 2>/dev/null | tail -n 1 | tr -d "\"'" || true)
 cd "${BACKEND_DIR:-backend}"
 if [ -x .venv/bin/ruff ]; then ruff=.venv/bin/ruff
 elif command -v ruff >/dev/null 2>&1; then ruff=ruff

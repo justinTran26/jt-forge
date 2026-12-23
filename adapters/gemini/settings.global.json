@@ -1,0 +1,33 @@
+{
+  "context": {
+    "fileName": [
+      "AGENTS.md",
+      "GEMINI.md"
+    ]
+  },
+  "tools": {
+    "allowed": [
+      "run_shell_command(git status)",
+      "run_shell_command(git diff)",
+      "run_shell_command(git log)",
+      "run_shell_command(git branch)",
+      "run_shell_command(git switch)",
+      "run_shell_command(git add)",
+      "run_shell_command(git commit)",
+      "run_shell_command(ls)",
+      "run_shell_command(pwd)",
+      "run_shell_command(rg)",
+      "run_shell_command(grep)",
+      "run_shell_command(npm test)",
+      "run_shell_command(npm run lint)",
+      "run_shell_command(npm run typecheck)",
+      "run_shell_command(npx tsc)",
+      "run_shell_command(npx expo lint)",
+      "run_shell_command(pytest)",
+      "run_shell_command(ruff)",
+      "run_shell_command(./scripts/verify)",
+      "run_shell_command(trash)",
+      "run_shell_command(./scripts/trash)"
+    ]
+  }
+}

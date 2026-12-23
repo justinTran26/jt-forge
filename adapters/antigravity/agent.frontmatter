@@ -1,0 +1,11 @@
+# Extra subagent frontmatter for Antigravity. render_agent drops comment lines.
+# Use exact tool names: a wrong name can hang the subagent (known issue on the page below).
+# Docs: https://antigravity.google/docs/subagents
+tools:
+  - read_file
+  - run_command
+  - send_message
+mainAgent: false
+subagent: true
+model: inherit
+commandExecutionPolicy: sandbox
