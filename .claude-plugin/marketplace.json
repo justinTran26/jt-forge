@@ -1,0 +1,11 @@
+{
+  "name": "jt-forge",
+  "owner": { "name": "justinTran26" },
+  "plugins": [
+    {
+      "name": "jt-forge",
+      "source": "./",
+      "description": "Guardrail hooks, review subagents, and engineering skills for AI coding agents."
+    }
+  ]
+}

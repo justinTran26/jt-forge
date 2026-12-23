@@ -1,5 +1,11 @@
 *            @OWNER_GITHUB
+/.harness/   @OWNER_GITHUB
+/.claude/    @OWNER_GITHUB
+/.agents/    @OWNER_GITHUB
+/.gemini/    @OWNER_GITHUB
 /.cursor/    @OWNER_GITHUB
 /AGENTS.md   @OWNER_GITHUB
+/CLAUDE.md   @OWNER_GITHUB
+/GEMINI.md   @OWNER_GITHUB
 /.github/    @OWNER_GITHUB
 /scripts/    @OWNER_GITHUB

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# jt-forge hook entry point. Every agent config calls this one command:
+#   run <agent> <hook>        for example: run claude guard-shell
+# Input:  the hook JSON of the agent on stdin.
+# Output: the answer in the format of the agent (see lib/agent-<agent>.sh).
+# An unknown agent or hook blocks for a guard, and exits 0 for the others.
+# Exit code 2 blocks on each agent except Antigravity. That app ignores a hook that fails, so for its
+# guards this script prints a deny and exits 0. Source: https://antigravity.google/docs/hooks
+# HARNESS_EXTRA_PATH: folders that this script adds to the end of PATH (separated by ":"). A desktop app
+# can start a hook with a short PATH. Then jq is not found, and a guard blocks each command.
+# To add an agent: write lib/agent-<id>.sh and add the id to "agents" below.
+set -u
+unset CDPATH
+
+agents="claude antigravity gemini grok"
+hooks="guard-shell guard-read tdd-guard quality-on-edit remember-detect stop-verify pre-compact-wip session-start"
+
+agent="${1:-}"
+hook="${2:-}"
+
+reject() { # reject <message>: block when the hook is a guard, else stay out of the way.
+  echo "jt-forge: $1" >&2
+  case "$agent:$hook" in
+    antigravity:guard-*)
+      local text="${1//[\\\"]/}" # no jq here: remove what JSON would need to escape
+      printf '{"decision":"deny","reason":"jt-forge: %s"}\n' "${text//[[:cntrl:]]/ }"
+      ;;
+    *:guard-*) exit 2 ;;
+  esac
+  exit 0
+}
+in_list() { # in_list <word> <list>
+  case "$1" in "" | *[[:space:]]*) return 1 ;; esac
+  case " $2 " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+in_list "$agent" "$agents" || reject "unknown agent '$agent'. Known agents: $agents."
+in_list "$hook" "$hooks" || reject "unknown hook '$hook'. Known hooks: $hooks."
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || reject "cannot find the hooks folder."
+[ -f "$here/$hook.sh" ] || reject "missing file $hook.sh. Install jt-forge again."
+
+export HARNESS_AGENT="$agent"
+IFS=: read -r -a extra <<<"${HARNESS_EXTRA_PATH-/opt/homebrew/bin:/usr/local/bin}"
+for dir in ${extra[@]+"${extra[@]}"}; do
+  case "$dir" in /*) ;; *) continue ;; esac # a relative folder could be in the repo
+  case ":$PATH:" in *":$dir:"*) continue ;; esac
+  [ ! -d "$dir" ] || PATH="$PATH:$dir"
+done
+export PATH
+case "$agent:$hook" in
+  antigravity:guard-*)
+    # Each way to fail (exit code 2, a crash, no answer) must become a deny.
+    if answer=$(bash "$here/$hook.sh") && [[ "$answer" == "{"*"}" ]]; then
+      printf '%s\n' "$answer"
+      exit 0
+    fi
+    reject "the guard $hook did not finish. Install jt-forge again."
+    ;;
+esac
+exec bash "$here/$hook.sh"

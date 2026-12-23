@@ -20,7 +20,7 @@ Fresh-context review (pr-ready skill): ready / not ready, with the counts.
 
 ## Checklist
 - [ ] Branch, not main. Commit messages are Conventional Commits.
-- [ ] All commits use the owner identity in `.cursor/owner.env` (`./scripts/check-author.sh`).
+- [ ] All commits use the owner identity in `.harness/owner.env` (`./scripts/check-author.sh`).
 - [ ] No secrets, keys, or .env files in the diff.
 - [ ] `./scripts/verify` passed locally.
 - [ ] Sources for new APIs or rules are linked.

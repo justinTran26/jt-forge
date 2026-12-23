@@ -5,10 +5,12 @@
 #   dir       a jt-forge clone or a repo that uses jt-forge. Default: this jt-forge clone.
 #   --strict  exit 1 when a file is over its budget. Default: warn only, exit 0.
 # Budgets (lines; change them with these environment variables):
-#   RULE_BUDGET_USER_RULES=30  global/user-rules.md
+#   RULE_BUDGET_USER_RULES=30  core/rules/user-rules.md
 #   RULE_BUDGET_AGENTS=60      AGENTS.md, template/AGENTS.md
-#   RULE_BUDGET_MDC=40         each .mdc rule file
-#   RULE_BUDGET_SKILL=60       each global/skills/*/SKILL.md
+#   RULE_BUDGET_MDC=40         each rule file: template/rules, stacks/*/rules, and the rule folder of each agent
+#   RULE_BUDGET_SKILL=60       each skills/*/SKILL.md
+# In a repo with .agents/, it also warns about a rule file over 24000 bytes: Antigravity cuts it there.
+# Source: https://antigravity.google/docs/rules
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -18,7 +20,7 @@ for a in "$@"; do
   case "$a" in
     --strict) strict=1 ;;
     -h | --help)
-      sed -n '2,12p' "$0"
+      sed -n '2,14p' "$0"
       exit 0
       ;;
     -*)
@@ -45,10 +47,21 @@ budget() { # budget <max> <file>...
   done
 }
 shopt -s nullglob
-budget "${RULE_BUDGET_USER_RULES:-30}" global/user-rules.md
+budget "${RULE_BUDGET_USER_RULES:-30}" core/rules/user-rules.md
 budget "${RULE_BUDGET_AGENTS:-60}" AGENTS.md template/AGENTS.md
-budget "${RULE_BUDGET_MDC:-40}" .cursor/rules/*.mdc template/.cursor/rules/*.mdc stacks/*/rules/*.mdc
-budget "${RULE_BUDGET_SKILL:-60}" global/skills/*/SKILL.md
+budget "${RULE_BUDGET_MDC:-40}" template/rules/*.md stacks/*/rules/*.md .claude/rules/*.md .agents/rules/*.md .gemini/rules/*.md .cursor/rules/*.mdc
+budget "${RULE_BUDGET_SKILL:-60}" skills/*/SKILL.md
+
+if [ -d .agents ]; then
+  for f in AGENTS.md GEMINI.md .agents/AGENTS.md .agents/GEMINI.md .agents/rules/*.md; do
+    [ -f "$f" ] || continue
+    n=$(wc -c <"$f" | tr -d ' ')
+    if [ "$n" -gt 24000 ]; then
+      echo "WARN rule-budget: $f has $n bytes. Antigravity cuts a rule file after 24000 bytes."
+      over=$((over + 1))
+    fi
+  done
+fi
 
 echo "rule-budget: $over file(s) over budget"
 [ "$strict" -eq 0 ] || [ "$over" -eq 0 ]

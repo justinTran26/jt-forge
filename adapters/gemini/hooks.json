@@ -1,0 +1,60 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          { "name": "harness-remember-detect", "type": "command", "command": "{{HOOKS}}/run gemini remember-detect", "timeout": 5000 }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          { "name": "harness-guard-shell", "type": "command", "command": "{{HOOKS}}/run gemini guard-shell", "timeout": 10000 }
+        ]
+      },
+      {
+        "matcher": "read_file|read_many_files",
+        "hooks": [
+          { "name": "harness-guard-read", "type": "command", "command": "{{HOOKS}}/run gemini guard-read", "timeout": 10000 }
+        ]
+      },
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          { "name": "harness-tdd-guard", "type": "command", "command": "{{HOOKS}}/run gemini tdd-guard", "timeout": 10000 }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          { "name": "harness-quality-on-edit", "type": "command", "command": "{{HOOKS}}/run gemini quality-on-edit", "timeout": 60000 }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          { "name": "harness-stop-verify", "type": "command", "command": "{{HOOKS}}/run gemini stop-verify", "timeout": 600000 }
+        ]
+      }
+    ],
+    "PreCompress": [
+      {
+        "hooks": [
+          { "name": "harness-pre-compact-wip", "type": "command", "command": "{{HOOKS}}/run gemini pre-compact-wip", "timeout": 120000 }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          { "name": "harness-session-start", "type": "command", "command": "{{HOOKS}}/run gemini session-start", "timeout": 10000 }
+        ]
+      }
+    ]
+  }
+}

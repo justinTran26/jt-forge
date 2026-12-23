@@ -14,11 +14,13 @@
 #   --no-push    commit on the new branch. Do not push. Do not open a PR.
 #
 # The jt-forge clone: $JT_FORGE_DIR, else ~/jt-forge, else ~/code/jt-forge.
-# The commit uses the owner identity in .cursor/owner.env of the clone.
+# The commit uses the owner identity in .harness/owner.env of the clone.
+# The change also updates the generated plugin files (scripts/build.sh).
 # The guard hook asks the user before this script runs (push and gh pr create).
 # The PR is public: the script stops if the text has a local path, an email, or a token.
 set -euo pipefail
 
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 scope="" rule="" patch="" title="" slug="" body="" dry=0 nopush=0
 removes=()
 while [ $# -gt 0 ]; do
@@ -33,7 +35,7 @@ while [ $# -gt 0 ]; do
     --dry-run) dry=1 ;;
     --no-push) nopush=1 ;;
     -h | --help)
-      sed -n '2,21p' "$0"
+      sed -n '2,22p' "$0"
       exit 0
       ;;
     *)
@@ -83,7 +85,7 @@ EOF
 private_check() { # private_check <label> <file>
   local hits h scrubbed
   hits=$(grep -nE '/Users/[^[:space:]]|/home/[A-Za-z0-9_]|/workspace/|[A-Za-z]:\\Users\\|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-|-----BEGIN' "$2" || true)
-  scrubbed=$(sed -E 's#(~|\$\{?HOME\}?)/(\.cursor|jt-forge|code/jt-forge)([[:space:]/.,;:)"'"'"'`]|$)#\3#g' "$2")
+  scrubbed=$(sed -E 's#(~|\$\{?HOME\}?)/(\.claude|\.cursor|\.gemini|\.harness|jt-forge|code/jt-forge)([[:space:]/.,;:)"'"'"'`]|$)#\3#g' "$2")
   h=$(printf '%s\n' "$scrubbed" | grep -nE '(^|[[:space:]"'"'"'(=`])(~|\$\{?HOME\}?)/' || true)
   [ -z "$h" ] || hits="${hits}${hits:+$'\n'}${h}"
   h=$(grep -noE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "$2" | grep -vE '@users\.noreply\.github\.com$|@example\.(com|org)$' || true)
@@ -109,7 +111,7 @@ branch="rule/$slug"
 
 # ---- The jt-forge clone ----
 is_clone() {
-  [ -d "$1" ] && [ -f "$1/global/user-rules.md" ] && [ -f "$1/scripts/propose-rule.sh" ] &&
+  [ -d "$1" ] && [ -f "$1/core/rules/user-rules.md" ] && [ -f "$1/scripts/propose-rule.sh" ] &&
     git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
 }
 dir="${JT_FORGE_DIR:-}"
@@ -124,30 +126,46 @@ fi
 cd "$dir"
 [ -z "$(git status --porcelain)" ] || die "the jt-forge clone has uncommitted changes. Commit or stash them first."
 
-envval() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" .cursor/owner.env 2>/dev/null | head -n 1; }
+envval() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" .harness/owner.env 2>/dev/null | head -n 1; }
 owner_name=$(envval OWNER_NAME)
 owner_email=$(envval OWNER_EMAIL)
-[ -n "$owner_name" ] && [ -n "$owner_email" ] || die "no OWNER_NAME and OWNER_EMAIL in .cursor/owner.env of the clone."
+[ -n "$owner_name" ] && [ -n "$owner_email" ] || die "no OWNER_NAME and OWNER_EMAIL in .harness/owner.env of the clone."
 
 target=""
 if [ -n "$rule" ]; then
   case "$scope" in
-    global) target="global/user-rules.md" ;;
-    template) target="template/.cursor/rules/00-core.mdc" ;;
+    global) target="core/rules/user-rules.md" ;;
+    template) target="template/rules/00-core.md" ;;
     stack:*)
       s="${scope#stack:}"
       [ -d "stacks/$s/rules" ] || die "unknown stack: $s"
-      target=$(find "stacks/$s/rules" -name '*.mdc' | sort | head -n 1)
+      target=$(find "stacks/$s/rules" -name '*.md' | sort | head -n 1)
       [ -n "$target" ] || die "stack $s has no rule file."
       ;;
     *) die "give --scope: global, template, stack:expo-rn, or stack:fastapi." ;;
   esac
 fi
 
+# build_plugin <root>: update the generated files of the Claude Code plugin.
+# The scripts come from before the patch, so a patch cannot run its own code here.
+build_plugin() {
+  local gen="adapters/claude/plugin"
+  cp -R "$1/core" "$1/adapters" "$tmpd/build/"
+  "$tmpd/build/scripts/build.sh" >/dev/null || die "scripts/build.sh failed."
+  if ! diff -r "$tmpd/build/$gen" "$1/$gen" >/dev/null 2>&1; then
+    rm -rf "${1:?}/${gen:?}"
+    cp -R "$tmpd/build/$gen" "$1/$gen"
+  fi
+}
+
 # apply_change <root>: change the files under <root>.
 apply_change() {
   local root="$1" r
+  [ -z "$target" ] || [ -f "$root/$target" ] || die "$target is not on main."
+  mkdir -p "$tmpd/build"
+  cp -R "$root/scripts" "$tmpd/build/scripts"
   if [ -n "$patch" ]; then
+    ! grep -qE '^(new file mode|new mode) 120000' "$patch" || die "the patch adds a symlink."
     git -C "$root" apply --check "$patch" 2>/dev/null || die "the patch does not apply to main."
     git -C "$root" apply "$patch"
   fi
@@ -160,6 +178,7 @@ apply_change() {
     done
     printf -- '- %s\n' "$rule" >>"$root/$target"
   fi
+  build_plugin "$root"
 }
 
 bt='`'
@@ -210,7 +229,7 @@ cleanup() {
 git switch -q -c "$branch" origin/main
 trap 'cleanup; rm -rf "$tmpd"' EXIT
 apply_change .
-[ ! -x scripts/rule-budget.sh ] || scripts/rule-budget.sh . || true
+"$here/rule-budget.sh" . || true
 git add -A
 git -c user.name="$owner_name" -c user.email="$owner_email" commit -q -m "$title"
 committed=1

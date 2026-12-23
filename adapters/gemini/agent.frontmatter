@@ -1,0 +1,10 @@
+# Extra subagent frontmatter for Gemini CLI. render_agent drops comment lines.
+# Docs: https://geminicli.com/docs/core/subagents/
+tools:
+  - read_file
+  - grep_search
+  - glob
+  - list_directory
+  - read_many_files
+  - run_shell_command
+model: inherit

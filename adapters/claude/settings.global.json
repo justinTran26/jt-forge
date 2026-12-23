@@ -1,0 +1,55 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git branch *)",
+      "Bash(git switch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(ls *)",
+      "Bash(pwd *)",
+      "Bash(rg *)",
+      "Bash(grep *)",
+      "Bash(npm test *)",
+      "Bash(npm run lint *)",
+      "Bash(npm run typecheck *)",
+      "Bash(npx tsc *)",
+      "Bash(npx expo lint *)",
+      "Bash(pytest *)",
+      "Bash(ruff *)",
+      "Bash(./scripts/verify *)",
+      "Bash(trash *)",
+      "Bash(./scripts/trash *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.*.local)",
+      "Read(.env.development)",
+      "Read(.env.production)",
+      "Read(*.pem)",
+      "Read(*.key)",
+      "Read(id_rsa)",
+      "Read(id_rsa.*)",
+      "Read(id_ed25519)",
+      "Read(id_ed25519.*)",
+      "Read(*.p8)",
+      "Read(*.p12)",
+      "Read(*.jks)",
+      "Read(*.mobileprovision)",
+      "Read(credentials.json)",
+      "Read(secrets.json)",
+      "Read(*.keystore)"
+    ]
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  }
+}

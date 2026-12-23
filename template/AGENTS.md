@@ -26,9 +26,9 @@
 module-performance, module-architecture, module-typing, module-readability, module-ui, module-git-review.
 
 ## Git rules
-- Work only on branches (`cursor/<short-topic>`). Open pull requests. Never commit or push to main.
+- Work only on branches (`<agent>/<short-topic>`, for example `claude/fix-login`). Open pull requests. Never commit or push to main.
 - Commit each verified change. Keep refactors and behavior changes in separate commits.
-- Commit only as the identity in `.cursor/owner.env`. No `--author`. No Co-authored-by or tool bylines. Check: `./scripts/check-author.sh`.
+- Commit only as the identity in `.harness/owner.env`. No `--author`. No Co-authored-by or tool bylines. Check: `./scripts/check-author.sh`.
 - Before a PR, use the pr-ready skill. Ask the user before you push or open a pull request. Never merge. Never force push. Never use `--no-verify`.
 - If a hook blocks a command, report it. Do not try again in another form.
 - Delete with `./scripts/trash <path>`, not `rm -r`.

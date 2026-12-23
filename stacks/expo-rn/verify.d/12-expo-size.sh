@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Size, complexity, and invariant check for the Expo app with ESLint. Run by scripts/verify.
-# Warnings only, unless SIZE_STRICT=1 in .cursor/harness.env.
+# Warnings only, unless SIZE_STRICT=1 in .harness/harness.env.
 # Limits: 400 lines per file, 70 lines per function, complexity 10, nesting depth 3.
 # Invariants: no empty block, no await in a loop. When the ESLint config loads typescript-eslint
 # (eslint-config-expo does): no any, no non-null assertion, no @ts-ignore.
@@ -15,7 +15,9 @@
 #       https://typescript-eslint.io/rules/ban-ts-comment/
 #       https://eslint.org/docs/latest/use/command-line-interface (--rule, --max-warnings)
 set -euo pipefail
-strict=$(sed -n "s/^SIZE_STRICT=//p" .cursor/harness.env 2>/dev/null | tail -n 1 || true)
+policy=.harness/harness.env
+[ -f "$policy" ] || policy=.cursor/harness.env # version 0.5
+strict=$(sed -n "s/^SIZE_STRICT=//p" "$policy" 2>/dev/null | tail -n 1 | tr -d "\"'" || true)
 cd "${MOBILE_DIR:-apps/mobile}"
 if [ ! -x node_modules/.bin/eslint ]; then
   echo "size: SKIPPED. eslint is not installed."

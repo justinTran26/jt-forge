@@ -6,7 +6,10 @@ root="$here/.."
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
 . "$here/lib.sh"
-hooks="$root/global/hooks"
+# The agent that runs these tests can export its own variables. Each case sets what it needs.
+unset CLAUDE_PROJECT_DIR GEMINI_PROJECT_DIR CURSOR_PROJECT_DIR CURSOR_VERSION GROK_HOOK_EVENT GROK_SESSION_ID HARNESS_AGENT HARNESS_HOME
+hooks="$root/core/hooks"
+run="$hooks/run"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 owner_email="owner@example.com"
@@ -14,8 +17,8 @@ mkrepo() { # mkrepo <dir>
   git init -q -b cursor/topic "$1"
   git -C "$1" config user.name Owner
   git -C "$1" config user.email "$owner_email"
-  mkdir -p "$1/.cursor" "$1/src" "$1/tests"
-  printf 'OWNER_NAME="Owner"\nOWNER_EMAIL="%s"\n' "$owner_email" >"$1/.cursor/owner.env"
+  mkdir -p "$1/.harness" "$1/src" "$1/tests"
+  printf 'OWNER_NAME="Owner"\nOWNER_EMAIL="%s"\n' "$owner_email" >"$1/.harness/owner.env"
   echo 'export const a = 1;' >"$1/src/a.ts"
   git -C "$1" add -A
   git -C "$1" commit -q -m init
@@ -29,10 +32,10 @@ mkrepo "$r"
 tg() { # tg <file> [raw tool_input json]
   local ti="${2:-}"
   [ -n "$ti" ] || ti=$(jq -n --arg f "$1" '{file_path:$f}')
-  jq -n --argjson ti "$ti" '{tool_name:"Write", tool_input:$ti}' | CURSOR_PROJECT_DIR="$r" "$hooks/tdd-guard.sh" | jq -r .permission
+  jq -n --argjson ti "$ti" '{tool_name:"Write", tool_input:$ti}' | CURSOR_PROJECT_DIR="$r" "$run" grok tdd-guard | jq -r .permission
 }
 check "tdd: off by default -> allow" allow "$(tg "$r/src/a.ts")"
-printf 'TDD_GUARD=1\nTDD_GUARD_IGNORE=^src/generated/\n' >"$r/.cursor/harness.env"
+printf 'TDD_GUARD=1\nTDD_GUARD_IGNORE=^src/generated/\n' >"$r/.harness/harness.env"
 git -C "$r" add -A && git -C "$r" commit -q -m policy
 check "tdd: source edit, no test change -> deny" deny "$(tg "$r/src/a.ts")"
 check "tdd: deny is logged for compound" yes "$(yes_no grep -q 'tdd-guard: code change before a test | src/a.ts' "$r/.git/jt-forge-events")"
@@ -45,6 +48,9 @@ check "tdd: README -> allow" allow "$(tg "$r/README.md")"
 check "tdd: config file -> allow" allow "$(tg "$r/eslint.config.mjs")"
 check "tdd: .d.ts -> allow" allow "$(tg "$r/src/types.d.ts")"
 check "tdd: scripts/ -> allow" allow "$(tg "$r/scripts/build.js")"
+for d in .cursor .claude .gemini .harness; do
+  check "tdd: $d/ -> allow" allow "$(tg "$r/$d/tool.js")"
+done
 check "tdd: TDD_GUARD_IGNORE -> allow" allow "$(tg "$r/src/generated/api.ts")"
 check "tdd: no file path -> allow" allow "$(tg x '{}')"
 echo 'test("a", () => {});' >"$r/src/a.test.ts"
@@ -52,7 +58,7 @@ check "tdd: new test file in work tree -> source allowed" allow "$(tg "$r/src/a.
 git -C "$r" add -A && git -C "$r" commit -q -m test
 echo 'def test_x(): pass' >"$r/tests/test_x.py"
 check "tdd: changed python test -> source allowed" allow "$(tg "$r/src/a.ts")"
-check "tdd: not a repo -> allow" allow "$(printf '{"tool_input":{"file_path":"/x/a.ts"}}' | CURSOR_PROJECT_DIR="$tmp" "$hooks/tdd-guard.sh" | jq -r .permission)"
+check "tdd: not a repo -> allow" allow "$(printf '{"tool_input":{"file_path":"/x/a.ts"}}' | CURSOR_PROJECT_DIR="$tmp" "$run" grok tdd-guard | jq -r .permission)"
 
 # ---------- quality-on-edit ----------
 q="$tmp/q"
@@ -64,7 +70,7 @@ fake() { # fake <path> <exit code> <output> [sleep seconds]
   printf '#!/usr/bin/env bash\nsleep %s\necho "%s $*"\nexit %s\n' "${4:-0}" "$3" "$2" >"$1"
   chmod +x "$1"
 }
-qe() { jq -n --arg f "$1" '{tool_name:"Write", tool_input:{file_path:$f}}' | CURSOR_PROJECT_DIR="$q" "$hooks/quality-on-edit.sh"; }
+qe() { jq -n --arg f "$1" '{tool_name:"Write", tool_input:{file_path:$f}}' | CURSOR_PROJECT_DIR="$q" "$run" grok quality-on-edit; }
 ctx() { qe "$1" | jq -r '.additional_context // "none"'; }
 
 check "quality: no tools -> {}" "{}" "$(qe "$q/backend/app.py" | jq -c .)"
@@ -77,18 +83,18 @@ fake "$q/backend/.venv/bin/ruff" 0 ok
 check "quality: ruff clean -> {}" "{}" "$(qe "$q/backend/app.py" | jq -c .)"
 fake "$q/backend/.venv/bin/mypy" 1 "error: Incompatible types"
 check "quality: mypy off by default" "{}" "$(qe "$q/backend/app.py" | jq -c .)"
-printf 'QUALITY_TYPECHECK=1\n' >"$q/.cursor/harness.env"
+printf 'QUALITY_TYPECHECK=1\n' >"$q/.harness/harness.env"
 check "quality: QUALITY_TYPECHECK=1 runs mypy" yes "$(yes_no grep -q 'Incompatible types' <<<"$(ctx "$q/backend/app.py")")"
 rm -f "$q/.git/jt-forge-events"
 fake "$q/backend/.venv/bin/ruff" 0 ok 5
-printf 'QUALITY_TIMEOUT=1\n' >"$q/.cursor/harness.env"
+printf 'QUALITY_TIMEOUT=1\n' >"$q/.harness/harness.env"
 start=$(date +%s)
 out=$(ctx "$q/backend/app.py")
 took=$(($(date +%s) - start))
 check "quality: slow tool -> timed out note" yes "$(yes_no grep -q 'timed out after 1s' <<<"$out")"
 check "quality: timeout is fast (< 5 s)" yes "$(yes_no [ "$took" -lt 5 ])"
 check "quality: timeout alone is not logged" no "$(yes_no [ -s "$q/.git/jt-forge-events" ])"
-rm -f "$q/.cursor/harness.env"
+rm -f "$q/.harness/harness.env"
 fake "$q/apps/mobile/node_modules/.bin/eslint" 1 "no-unused-vars"
 fake "$q/apps/mobile/node_modules/.bin/prettier" 0 ok
 out=$(ctx "$q/apps/mobile/src/b.ts")
@@ -98,9 +104,9 @@ check "quality: eslint gets the file" yes "$(yes_no grep -q 'apps/mobile/src/b.t
 check "quality: markdown -> {}" "{}" "$(echo x >"$q/README.md"; qe "$q/README.md" | jq -c .)"
 check "quality: missing file -> {}" "{}" "$(qe "$q/nope.py" | jq -c .)"
 check "quality: file outside project -> {}" "{}" "$(echo 'x=1' >"$tmp/out.py"; qe "$tmp/out.py" | jq -c .)"
-printf 'QUALITY_ON_EDIT=0\n' >"$q/.cursor/harness.env"
+printf 'QUALITY_ON_EDIT=0\n' >"$q/.harness/harness.env"
 check "quality: QUALITY_ON_EDIT=0 -> {}" "{}" "$(qe "$q/apps/mobile/src/b.ts" | jq -c .)"
-rm -f "$q/.cursor/harness.env"
+rm -f "$q/.harness/harness.env"
 if command -v ruff >/dev/null 2>&1; then
   rm "$q/backend/.venv/bin/ruff" "$q/backend/.venv/bin/mypy"
   printf 'import os\n' >"$q/backend/real.py"
@@ -110,9 +116,9 @@ fi
 # ---------- compound nudge (stop hook) ----------
 c="$tmp/c"
 mkrepo "$c"
-stopc() { printf '{"status":"completed","loop_count":%s}' "$1" | CURSOR_PROJECT_DIR="$c" "$hooks/stop-verify.sh" | jq -r '.followup_message // "none"'; }
+stopc() { printf '{"status":"completed","loop_count":%s}' "$1" | CURSOR_PROJECT_DIR="$c" "$run" grok stop-verify | jq -r '.followup_message // "none"'; }
 check "compound: no events -> none" none "$(stopc 0)"
-jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$hooks/guard-shell.sh" >/dev/null
+jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$run" grok guard-shell >/dev/null
 check "compound: guard deny is logged" yes "$(yes_no grep -q 'guard-shell: Blocked: recursive rm' "$c/.git/jt-forge-events")"
 out=$(stopc 1)
 check "compound: events -> asks for compound skill" yes "$(yes_no grep -q 'compound skill' <<<"$out")"
@@ -122,18 +128,18 @@ check "compound: nudge states the ratchet" yes "$(yes_no grep -q 'Ratchet' <<<"$
 check "compound: says do not edit rules" yes "$(yes_no grep -q 'Do not edit any rule' <<<"$out")"
 check "compound: events cleared after nudge" no "$(yes_no [ -e "$c/.git/jt-forge-events" ])"
 check "compound: second stop -> none" none "$(stopc 2)"
-jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$hooks/guard-shell.sh" >/dev/null
+jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$run" grok guard-shell >/dev/null
 check "ratchet: history kept after the nudge" yes "$(yes_no [ -s "$c/.git/jt-forge-history" ])"
 check "ratchet: same problem in a later session -> repeat" yes "$(yes_no grep -q 'recursive rm.*(repeat: seen 1 time' "$c/.git/jt-forge-events")"
 check "ratchet: event keeps the detail" yes "$(yes_no grep -q '| Command: rm -rf src' "$c/.git/jt-forge-events")"
-printf 'COMPOUND_NUDGE=0\n' >"$c/.cursor/harness.env"
+printf 'COMPOUND_NUDGE=0\n' >"$c/.harness/harness.env"
 check "compound: COMPOUND_NUDGE=0 -> none" none "$(stopc 0 | grep -v 'uncommitted' || echo none)"
 check "compound: events kept when off" yes "$(yes_no [ -s "$c/.git/jt-forge-events" ])"
-for _ in $(seq 1 30); do jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$hooks/guard-shell.sh" >/dev/null; done
+for _ in $(seq 1 30); do jq -n --arg d "$c" '{command:"rm -rf src", cwd:$d}' | "$run" grok guard-shell >/dev/null; done
 check "compound: event file is capped at 20 lines" 20 "$(wc -l <"$c/.git/jt-forge-events" | tr -d ' ')"
 lev() { (
   # shellcheck source=/dev/null
-  . "$hooks/_lib.sh"
+  . "$hooks/lib/common.sh"
   log_event "$c" "$@"
 ); }
 lev demo "a new kind of problem" "some detail"

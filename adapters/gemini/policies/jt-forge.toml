@@ -1,0 +1,43 @@
+# jt-forge policy for Gemini CLI. Installed as ~/.gemini/policies/jt-forge.toml.
+# It mirrors the deny and ask rules of the guard-shell hook (core/hooks/guard-shell.sh). Gemini CLI
+# hooks cannot ask, so the ask rules live here. The hook has the full rule set.
+# Machine level only: project-level policy files do not work in Gemini CLI today.
+# commandRegex runs on the JSON form of the arguments, from the start of the command.
+# The group ([^"\\]|\\.)* stays inside the command string, so a description cannot match.
+# Docs: https://geminicli.com/docs/reference/policy-engine/
+
+# Deny: rewrites or deletes remote work, or merges.
+[[rule]]
+toolName = "run_shell_command"
+commandRegex = 'git push\b([^"\\]|\\.)*\s(--force|-f)\b'
+decision = "deny"
+priority = 200
+denyMessage = "Force push is not allowed."
+
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = "gh pr merge"
+decision = "deny"
+priority = 200
+denyMessage = "Only the user merges pull requests."
+
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = "gh repo delete"
+decision = "deny"
+priority = 200
+denyMessage = "Never delete a repository."
+
+# Ask: leaves the machine, destroys work, or prints secrets.
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = [
+  "git push",
+  "gh pr create",
+  "git reset --hard",
+  "git clean",
+  "rm",
+  "printenv",
+]
+decision = "ask_user"
+priority = 100

@@ -1,0 +1,4 @@
+# Extra subagent frontmatter for Grok Build. render_agent drops comment lines.
+# Docs: https://docs.grok.com/build/agents-window/subagents
+model: inherit
+readonly: true
