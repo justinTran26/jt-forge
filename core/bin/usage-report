@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# usage-report: show how the agent sessions of a repo went: tokens, turns, checks, and guard answers.
+# It reads the log that the jt-forge hooks write. It starts no model and uses no tokens.
+#
+# Usage: usage-report [--repo <path>] [--days N] [--json]
+#   --repo  a folder in the repo. Default: the current folder. Outside a repo: the log of the machine.
+#   --days  only sessions with a record in the last N days
+#   --json  print JSON
+#
+# Installed as scripts/usage-report in a repo, and as ~/.harness/bin/usage-report on a machine.
+# The token counts are best effort. It prints no path and no session ID. See docs/usage.md in jt-forge.
+set -uo pipefail
+
+usage_error() { echo "usage-report: $* Use --help." >&2; exit 2; }
+repo="." days=0 json=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo)
+      [ -d "${2:-}" ] || usage_error "--repo needs a folder."
+      repo="$2"
+      shift
+      ;;
+    --days)
+      [[ "${2:-}" =~ ^[1-9][0-9]{0,4}$ ]] || usage_error "--days needs a number from 1 to 99999."
+      days="$2"
+      shift
+      ;;
+    --json) json=1 ;;
+    -h | --help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) usage_error "Unknown option: $1." ;;
+  esac
+  shift
+done
+command -v jq >/dev/null || { echo "usage-report: jq is not installed. Install jq." >&2; exit 1; }
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+lib=""
+for dir in "$here/../.harness/hooks/lib" "$here/../hooks/lib"; do # repo, then machine and clone
+  if [ -f "$dir/usage.sh" ]; then lib="$dir"; break; fi
+done
+[ -n "$lib" ] || { echo "usage-report: the jt-forge hooks are missing. Install jt-forge again." >&2; exit 1; }
+# shellcheck source=../hooks/lib/common.sh
+# shellcheck source-path=SCRIPTDIR
+. "$lib/common.sh"
+# shellcheck disable=SC2154 # usage.sh sets usage_tab
+tab="$usage_tab"
+
+log=$(usage_path "$repo")
+[ -f "$log" ] || log=/dev/null
+
+# A hook does not read a large transcript. It notes the path. Count the tokens now, and save the result
+# with the time of the note.
+count_later() {
+  local time agent session path totals
+  while IFS="$tab" read -r time agent session _ path _; do
+    case "$agent" in "" | *[!a-z0-9-]*) continue ;; esac
+    [ -f "$path" ] && [ -r "$path" ] || continue
+    totals=$(usage_tokens "$agent" "$path" 60) || continue
+    usage_append "$log" "$time$tab$agent$tab$session${tab}tokens$tab$totals"
+  done < <(awk -F '\t' '
+    $4 == "tokens" { delete open[$2, $3] }
+    $4 == "transcript" { open[$2, $3] = $0 }
+    END { for (key in open) print open[key] }' "$log")
+}
+[ "$log" = /dev/null ] || count_later
+
+since=0
+[ "$days" -eq 0 ] || since=$(($(date +%s) - days * 86400))
+
+# shellcheck disable=SC2016 # jq variables
+summary='
+def total: map(numbers) | if length == 0 then null else add end;
+def share($n): if $n == 0 then null else . / $n end;
+def count($kind; $value): map(select(.kind == $kind and .value == $value)) | length;
+def rules($kind): map(select(.kind == $kind)) as $all
+  | {total: ($all | length),
+     top: ($all | group_by(.value) | map({rule: .[0].value, count: length}) | sort_by(-.count, .rule) | .[:5])};
+def tokens: {input: (map(.tokens[0]) | total), output: (map(.tokens[1]) | total),
+  cache_read: (map(.tokens[2]) | total), cache_write: (map(.tokens[3]) | total),
+  unknown_sessions: (map(select(.tokens == null)) | length)};
+def turns: map(.turns) | add // 0;
+
+[inputs | split("\t") | select(length >= 5)
+ | {time: (.[0] | tonumber? // 0), agent: .[1], session: .[2], kind: .[3], value: .[4]}]
+| group_by([.agent, .session]) | map(select((map(.time) | max) >= $since))
+| add // [] | . as $lines
+| group_by([.agent, .session])
+| map(select(any(.[]; .kind == "start" or .kind == "turn"))
+    | {agent: .[0].agent,
+       turns: count("turn"; "0"),
+       first: (map(select(.kind == "verify" and .value != "none")) | .[0].value),
+       tokens: (map(select(.kind == "tokens")) | if length == 0 then null else (last | .value) | split(",") | map(tonumber? // null) end)})
+| . as $sessions
+| ($lines | count("verify"; "pass")) as $pass | ($lines | count("verify"; "fail")) as $fail
+| ($lines | map(select(.kind == "followup"))) as $follow
+| map(select(.first != null)) as $checked
+| {days: (if $days == 0 then null else $days end),
+   sessions: length, turns: turns, turns_per_session: (turns | share($sessions | length)),
+   tokens: tokens,
+   agents: (group_by(.agent) | map({agent: .[0].agent, sessions: length, turns: turns, tokens: tokens})),
+   verify: {pass: $pass, fail: $fail, pass_rate: ($pass | share($pass + $fail)),
+            sessions_checked: ($checked | length),
+            first_pass_rate: ($checked | map(select(.first == "pass")) | length | share($checked | length))},
+   followups: {total: ($follow | length), per_turn: ($follow | length | share($sessions | turns)),
+               by_kind: ($follow | group_by(.value) | map({key: .[0].value, value: length}) | from_entries)},
+   denies: ($lines | rules("deny")), asks: ($lines | rules("ask")),
+   wip_commits: ($lines | map(select(.kind == "wip")) | length)}'
+result=$(jq -Rn --argjson since "$since" --argjson days "$days" "$summary" "$log") ||
+  { echo "usage-report: cannot read the log." >&2; exit 1; }
+if [ "$json" -eq 1 ]; then
+  printf '%s\n' "$result"
+  exit 0
+fi
+
+if [ "$days" -eq 0 ]; then echo "jt-forge usage, all records"; else echo "jt-forge usage, last $days day(s)"; fi
+if [ "$(jq '.sessions + .denies.total + .asks.total' <<<"$result")" -eq 0 ]; then
+  echo "No records. The hooks write them. USAGE_LOG=0 in .harness/harness.env turns this off."
+  exit 0
+fi
+echo ""
+printf '%-12s %8s %6s %14s %12s %15s %13s %8s\n' AGENT SESSIONS TURNS INPUT OUTPUT "CACHE READ" "CACHE WRITE" UNKNOWN
+while IFS="$tab" read -r agent sessions turns input output read write unknown; do
+  printf '%-12s %8s %6s %14s %12s %15s %13s %8s\n' "$agent" "$sessions" "$turns" "$input" "$output" "$read" "$write" "$unknown"
+done < <(jq -r '
+  def commas: if . == null then "-" else tostring | [while(. != ""; .[:-3]) | .[-3:]] | reverse | join(",") end;
+  (.agents[], {agent: "total", sessions, turns, tokens})
+  | [.agent, .sessions, .turns, (.tokens | (.input, .output, .cache_read, .cache_write | commas), .unknown_sessions)] | @tsv' <<<"$result")
+echo "Token counts are best effort. UNKNOWN: sessions without a token count."
+echo ""
+jq -r '
+  def dec: if . == null then "-" else . * 10 | round / 10 | tostring end;
+  def percent: if . == null then "-" else "\(. * 100 | round)%" end;
+  def list: if length == 0 then "" else " (" + join(", ") + ")" end;
+  def rules: "\(.total)" + (.top | map("\(.rule) \(.count)") | list);
+  "Turns per session:            \(.turns_per_session | dec)",
+  "Verify runs that passed:      \(.verify | "\(.pass_rate | percent) (\(.pass) of \(.pass + .fail))")",
+  "First verify passed:          \(.verify | "\(.first_pass_rate | percent) of \(.sessions_checked) session(s) with a verify run")",
+  "Follow-ups per turn:          \(.followups | (.per_turn | dec) + (.by_kind | to_entries | map("\(.key) \(.value)") | list))",
+  "Denied by a guard:            \(.denies | rules)",
+  "Asked by a guard:             \(.asks | rules)",
+  "Work-in-progress commits:     \(.wip_commits)"' <<<"$result"
