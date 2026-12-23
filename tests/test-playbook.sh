@@ -8,6 +8,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root="$here/.."
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
+# shellcheck disable=SC1091 # lib.sh is not in the input when this file is checked alone
 . "$here/lib.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -16,7 +17,7 @@ fm() { sed -n '2,/^---$/p' "$1" | sed -n "s/^$2: *//p" | head -n 1; } # frontmat
 
 # ---------- topic modules (skills) ----------
 for m in performance architecture typing readability ui git-review; do
-  f="$root/global/skills/module-$m/SKILL.md"
+  f="$root/skills/module-$m/SKILL.md"
   check "module-$m: exists" yes "$(yn [ -f "$f" ])"
   [ -f "$f" ] || continue
   check "module-$m: name matches folder" "module-$m" "$(fm "$f" name)"
@@ -29,8 +30,8 @@ for m in performance architecture typing readability ui git-review; do
 done
 # Each script that a [SENSOR] tag names is a real file.
 while IFS= read -r n; do
-  check "sensor file exists: $n" yes "$(yn test -n "$(find "$root/global" "$root/template" "$root/stacks" -name "$n" -print -quit)")"
-done < <(grep -ho 'SENSOR[^]]*' "$root"/global/skills/module-*/SKILL.md | grep -oE '[a-z0-9-]+\.sh' | sort -u)
+  check "sensor file exists: $n" yes "$(yn test -n "$(find "$root/core" "$root/template" "$root/stacks" -name "$n" -print -quit)")"
+done < <(grep -ho 'SENSOR[^]]*' "$root"/skills/module-*/SKILL.md | grep -oE '[a-z0-9-]+\.sh' | sort -u)
 for r in no-await-in-loop max-depth no-empty no-explicit-any max-lines-per-function; do
   check "sensor is wired: eslint $r" yes "$(yn grep -q "$r" "$root/stacks/expo-rn/verify.d/12-expo-size.sh")"
 done
@@ -45,6 +46,25 @@ for s in 'Fast check' 'Targeted test' 'Full gate' '## Core protocol' '## Hard in
 done
 check "AGENTS.md template: under 60 lines" yes "$(yn [ "$(wc -l <"$a" | tr -d ' ')" -le 60 ])"
 
+# ---------- README: "Try it in ten seconds" ----------
+# Run each command of the section in a scratch clone, and compare the output with the README.
+section=$(sed -n '/^## Try it in ten seconds$/,/^## What is a harness/p' "$root/README.md")
+block() { # block <bash|json> <number>: print one code block of the section
+  printf '%s\n' "$section" | awk -v kind="$1" -v want="$2" '
+    /^```/ { if (open) { open = 0 } else { open = 1; if ($0 == "```" kind) { n++; take = (n == want) } else take = 0 }; next }
+    open && take { print }'
+}
+mkdir -p "$tmp/clone" "$tmp/home"
+cp -R "$root/core" "$tmp/clone/core"
+git init -q "$tmp/clone"
+check "README try it: two commands" 2 "$(printf '%s\n' "$section" | grep -c '^```bash$')"
+for n in 1 2; do
+  out=$(cd "$tmp/clone" && env -u CLAUDE_PROJECT_DIR -u GEMINI_PROJECT_DIR -u CURSOR_PROJECT_DIR -u CURSOR_VERSION \
+    -u GROK_HOOK_EVENT -u GROK_SESSION_ID -u HARNESS_HOME HOME="$tmp/home" bash -c "$(block bash "$n")" 2>&1)
+  check "README try it: command $n has output" yes "$(yn [ -n "$out" ])"
+  check "README try it: the output of command $n" "$(block json "$n")" "$out"
+done
+
 # ---------- PR contract ----------
 for t in template/.github/pull_request_template.md .github/pull_request_template.md scripts/rule-pr-template.md; do
   for s in '## Why' '## What changed' '## Verification proof' '## Risk and rollback'; do
@@ -53,24 +73,27 @@ for t in template/.github/pull_request_template.md .github/pull_request_template
 done
 
 # ---------- review gate and pruning ----------
-d="$root/global/agents/diff-reviewer.md"
-check "diff-reviewer: read-only" true "$(fm "$d" readonly)"
+d="$root/core/agents/diff-reviewer.md"
+# The read-only flag is agent frontmatter. It lives in the grok adapter, not in the shared prompt.
+gf="$root/adapters/grok/agent.frontmatter"
+check "subagents: grok frontmatter exists" yes "$(yn [ -f "$gf" ])"
+check "subagents: read-only on grok" yes "$(yn grep -qxs 'readonly: true' "$gf")"
 check "diff-reviewer: name" diff-reviewer "$(fm "$d" name)"
 check "diff-reviewer: has CRITICAL severity" yes "$(yn grep -q CRITICAL "$d")"
-p="$root/global/skills/pr-ready/SKILL.md"
+p="$root/skills/pr-ready/SKILL.md"
 check "pr-ready: runs diff-reviewer" yes "$(yn grep -q diff-reviewer "$p")"
 check "pr-ready: CRITICAL stops the PR" yes "$(yn grep -q 'CRITICAL finding stops the PR' "$p")"
 check "pr-ready: review comes before the push" yes "$(yn [ "$(grep -n diff-reviewer "$p" | head -n 1 | cut -d: -f1)" -lt "$(grep -n 'before you push' "$p" | cut -d: -f1)" ])"
-pr="$root/global/skills/prune-rules/SKILL.md"
+pr="$root/skills/prune-rules/SKILL.md"
 check "prune-rules: manual only" true "$(fm "$pr" disable-model-invocation)"
 for s in 'Model patch' 'Environment fact' 'House decision'; do
   check "prune-rules: has bucket '$s'" yes "$(yn grep -q "$s" "$pr")"
 done
 check "prune-rules: references rule-pr-template.md" yes "$(yn grep -q 'rule-pr-template.md' "$pr")"
 check "prune-rules: passes --body-file" yes "$(yn grep -q -- '--body-file' "$pr")"
-check "compound: ratchet (twice)" yes "$(yn grep -q 'happened twice' "$root/global/skills/compound/SKILL.md")"
-check "compound: one in, one out" yes "$(yn grep -q 'One in, one out' "$root/global/skills/compound/SKILL.md")"
-check "remember: one in, one out" yes "$(yn grep -q 'One in, one out' "$root/global/skills/remember/SKILL.md")"
+check "compound: ratchet (twice)" yes "$(yn grep -q 'happened twice' "$root/skills/compound/SKILL.md")"
+check "compound: one in, one out" yes "$(yn grep -q 'One in, one out' "$root/skills/compound/SKILL.md")"
+check "remember: one in, one out" yes "$(yn grep -q 'One in, one out' "$root/skills/remember/SKILL.md")"
 check "rule-budget: hint names one in, one out" yes "$(yn grep -q 'one in, one out' "$root/scripts/rule-budget.sh")"
 
 # ---------- Conventional Commits ----------

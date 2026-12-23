@@ -1,0 +1,4 @@
+# Follow sourced files (for example tests/lib.sh) when a check gets only some of the files,
+# as the pre-commit hook does for a commit. Docs: https://www.shellcheck.net/wiki/Directive
+external-sources=true
+source-path=SCRIPTDIR

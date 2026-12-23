@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests for global/bin/trash.
+# Tests for core/bin/trash.
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root="$here/.."
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
 . "$here/lib.sh"
-trash="$root/global/bin/trash"
+trash="$root/core/bin/trash"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
